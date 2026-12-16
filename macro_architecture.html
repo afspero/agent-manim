@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>agent-manim 宏观分层架构图</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --card: #ffffff;
+      --secondary: #f1f5f9;
+      --border: #cbd5e1;
+      --card-border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --chart-1: #2563eb; /* 接入 / 主链路蓝 */
+      --chart-2: #dc2626; /* Redis 红 */
+      --chart-3: #d97706; /* 工具与沙箱橙 */
+      --chart-4: #7c3aed; /* Agent 与上下文紫 */
+      --chart-5: #0891b2; /* Go DAG 控制面青 */
+      --chart-6: #16a34a; /* 记忆 / Skill / 自进化绿 */
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #0f172a;
+        --card: #1e293b;
+        --secondary: #334155;
+        --border: #475569;
+        --card-border: #334155;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --chart-1: #60a5fa;
+        --chart-2: #f87171;
+        --chart-3: #fbbf24;
+        --chart-4: #a78bfa;
+        --chart-5: #22d3ee;
+        --chart-6: #4ade80;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 20px;
+      background: var(--bg);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 20px 24px;
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.06);
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .stage-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--chart-6) 15%, transparent);
+      color: var(--chart-6);
+      border: 1px solid color-mix(in srgb, var(--chart-6) 35%, transparent);
+    }
+    .subtitle {
+      font-size: 12px;
+      color: var(--muted-foreground);
+      margin-top: 4px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--card-border);
+      font-size: 12px;
+    }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .flow-btn {
+      padding: 6px 12px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--foreground);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .flow-btn:hover { background: var(--secondary); }
+    .flow-btn.active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .hint { color: var(--muted-foreground); }
+    .svg-wrap { width: 100%; overflow-x: auto; }
+    svg {
+      width: 100%;
+      min-width: 820px;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+    .node-group {
+      cursor: pointer;
+      transition: opacity 0.2s ease;
+    }
+    .node-group:hover rect.node-box { stroke-width: 2.3; }
+    .flow-edge { transition: opacity 0.2s ease; }
+    .dimmed { opacity: 0.16; }
+    .edge-active {
+      stroke-dasharray: 6 4;
+      animation: flowDash 0.9s linear infinite;
+    }
+    @keyframes flowDash {
+      to { stroke-dashoffset: -20; }
+    }
+    .node-selected rect.node-box {
+      stroke-width: 2.6;
+      filter: drop-shadow(0 0 6px color-mix(in srgb, var(--primary) 45%, transparent));
+    }
+    .info-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 12px;
+      margin-top: 10px;
+      border-top: 1px solid var(--card-border);
+      font-size: 13px;
+    }
+    .info-main {
+      flex: 1;
+      min-width: 280px;
+      line-height: 1.55;
+    }
+    .info-title { font-weight: 700; color: var(--foreground); }
+    .info-sep { margin: 0 6px; color: var(--muted-foreground); }
+    .info-desc { color: var(--muted-foreground); }
+    .info-file {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      background: var(--secondary);
+      padding: 4px 10px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <div class="title-row">
+          <h1>agent-manim 宏观分层架构图（5 层全貌）</h1>
+          <span class="stage-badge">Go 控制面 + Docker 沙箱执行面 + 三层自进化闭环</span>
+        </div>
+        <div class="subtitle">从全局视角看清：组件分层、动态上下文组装、记忆与 Skill 流转、确定性工具调用、以及防记忆污染的自进化机制</div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="btn-group">
+        <button data-flow="all" class="flow-btn active">全览 5 层架构</button>
+        <button data-flow="context" class="flow-btn">① 上下文与记忆/Skill 组装</button>
+        <button data-flow="render" class="flow-btn">② 工具执行与两阶段渲染</button>
+        <button data-flow="evolve" class="flow-btn">③ 三层自进化与淘汰闭环</button>
+      </div>
+      <span class="hint">点击顶部按钮高亮核心链路 · 点击任意组件查看通俗职责与对应模块</span>
+    </div>
+
+    <div class="svg-wrap">
+      <svg id="macro-svg" viewBox="0 0 980 634" role="img" aria-label="agent-manim 宏观分层架构图">
+        <defs>
+          <marker id="arrow-primary" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-1)" />
+          </marker>
+          <marker id="arrow-redis" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-2)" />
+          </marker>
+          <marker id="arrow-warn" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-3)" />
+          </marker>
+          <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-4)" />
+          </marker>
+          <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-5)" />
+          </marker>
+          <marker id="arrow-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="var(--chart-6)" />
+          </marker>
+        </defs>
+
+        <!-- ==================== L1：接入与异步调度层 ==================== -->
+        <rect x="14" y="10" width="952" height="86" rx="12"
+              fill="color-mix(in srgb, var(--chart-1) 6%, transparent)"
+              stroke="color-mix(in srgb, var(--chart-1) 30%, transparent)" stroke-width="1.2" />
+        <text x="28" y="35" font-size="12" font-weight="700" fill="var(--chart-1)">L1 接入调度层</text>
+        <text x="28" y="53" font-size="11" fill="var(--muted-foreground)">前台与传话筒</text>
+        <text x="28" y="72" font-size="10.5" fill="var(--muted-foreground)">Gin · SSE · Redis</text>
+
+        <g class="node-group" data-node="frontend" data-flows="all context render">
+          <rect class="node-box" x="150" y="24" width="230" height="58" rx="9"
+                fill="var(--card)" stroke="var(--chart-1)" stroke-width="1.6" />
+          <text x="265" y="47" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">极简前端 (web/index.html)</text>
+          <text x="265" y="67" text-anchor="middle" font-size="11.5" fill="var(--muted-foreground)">提交科普主题 · SSE日志 · 一键取消</text>
+        </g>
+
+        <g class="node-group" data-node="gateway" data-flows="all context render">
+          <rect class="node-box" x="415" y="24" width="230" height="58" rx="9"
+                fill="var(--card)" stroke="var(--chart-1)" stroke-width="1.6" />
+          <text x="530" y="47" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">Gin API 网关 &amp; 治理层</text>
+          <text x="530" y="67" text-anchor="middle" font-size="11.5" fill="var(--muted-foreground)">REST/SSE · 限流 · Token 预算熔断</text>
+        </g>
+
+        <g class="node-group" data-node="redis" data-flows="all context render">
+          <rect class="node-box" x="680" y="24" width="230" height="58" rx="9"
+                fill="var(--card)" stroke="var(--chart-2)" stroke-width="1.6" />
+          <text x="795" y="47" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">Redis 7 异步总线</text>
+          <text x="795" y="67" text-anchor="middle" font-size="11.5" fill="var(--muted-foreground)">Stream 队列 · Pub/Sub 进度与取消</text>
+        </g>
+
+        <!-- ==================== L2：Go DAG 控制面层 ==================== -->
+        <rect x="14" y="122" width="952" height="72" rx="12"
+              fill="color-mix(in srgb, var(--chart-5) 6%, transparent)"
+              stroke="color-mix(in srgb, var(--chart-5) 30%, transparent)" stroke-width="1.2" />
+        <text x="28" y="148" font-size="12" font-weight="700" fill="var(--chart-5)">L2 DAG 控制面</text>
+        <text x="28" y="166" font-size="11" fill="var(--muted-foreground)">Go 并发总导演</text>
+        <text x="28" y="182" font-size="10.5" fill="var(--muted-foreground)">状态机 · 强杀</text>
+
+        <g class="node-group" data-node="orchestrator" data-flows="all context render evolve">
+          <rect class="node-box" x="150" y="134" width="760" height="48" rx="9"
+                fill="var(--card)" stroke="var(--chart-5)" stroke-width="1.7" />
+          <text x="530" y="155" text-anchor="middle" font-size="13" font-weight="700" fill="var(--foreground)">
+            Go DAG 编排器（Orchestrator）：分镜并发 errgroup · 两阶段渲染 (-ql → -qh) · Context 级联取消
+          </text>
+          <text x="530" y="173" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">
+            驱动任务状态机与并发信号量 · 按固定流程调用工具（不让 LLM 乱调 Shell）· 支持按分镜断点续传与局部重试
+          </text>
+        </g>
+
+        <!-- ==================== L3：多 Agent 与上下文组装层 ==================== -->
+        <rect x="14" y="220" width="952" height="110" rx="12"
+              fill="color-mix(in srgb, var(--chart-4) 6%, transparent)"
+              stroke="color-mix(in srgb, var(--chart-4) 30%, transparent)" stroke-width="1.2" />
+        <text x="28" y="250" font-size="12" font-weight="700" fill="var(--chart-4)">L3 Agent 创作层</text>
+        <text x="28" y="268" font-size="11" fill="var(--muted-foreground)">编剧/动画/质检</text>
+        <text x="28" y="286" font-size="10.5" fill="var(--chart-4)">按需动态拼 Context</text>
+        <text x="28" y="303" font-size="10.5" fill="var(--muted-foreground)">短环局部自修复</text>
+
+        <g class="node-group" data-node="planner_ctx" data-flows="all context">
+          <rect class="node-box" x="150" y="234" width="230" height="82" rx="9"
+                fill="var(--card)" stroke="var(--chart-4)" stroke-width="1.7" />
+          <rect x="150" y="234" width="230" height="24" rx="9" fill="color-mix(in srgb, var(--chart-4) 14%, transparent)" />
+          <text x="265" y="250" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--foreground)">Planner + 上下文组装器</text>
+          <text x="265" y="275" text-anchor="middle" font-size="11.5" fill="var(--foreground)">知识拆解 → 多分镜脚本 JSON</text>
+          <text x="265" y="296" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">现拼 Prompt：规范 + 避坑 + Skill</text>
+        </g>
+
+        <g class="node-group" data-node="coder_repair" data-flows="all context render evolve">
+          <rect class="node-box" x="415" y="234" width="230" height="82" rx="9"
+                fill="var(--card)" stroke="var(--chart-4)" stroke-width="1.7" />
+          <rect x="415" y="234" width="230" height="24" rx="9" fill="color-mix(in srgb, var(--chart-4) 14%, transparent)" />
+          <text x="530" y="250" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--foreground)">Coder &amp; Repair Agent</text>
+          <text x="530" y="275" text-anchor="middle" font-size="11.5" fill="var(--foreground)">多 Scene 并发生成 Manim 代码</text>
+          <text x="530" y="296" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">短环修错：吃 Traceback / VLM 反馈</text>
+        </g>
+
+        <g class="node-group" data-node="vlm_reflector" data-flows="all render evolve">
+          <rect class="node-box" x="680" y="234" width="230" height="82" rx="9"
+                fill="var(--card)" stroke="var(--chart-4)" stroke-width="1.7" />
+          <rect x="680" y="234" width="230" height="24" rx="9" fill="color-mix(in srgb, var(--chart-4) 14%, transparent)" />
+          <text x="795" y="250" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--foreground)">VLM 质检 &amp; Reflector</text>
+          <text x="795" y="275" text-anchor="middle" font-size="11.5" fill="var(--foreground)">VLM 看关键帧查重叠/越界/黑屏</text>
+          <text x="795" y="296" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">Reflector 异步复盘提炼规则/Skill</text>
+        </g>
+
+        <!-- ==================== L4：确定性工具与隔离执行层 ==================== -->
+        <rect x="14" y="356" width="952" height="102" rx="12"
+              fill="color-mix(in srgb, var(--chart-3) 6%, transparent)"
+              stroke="color-mix(in srgb, var(--chart-3) 32%, transparent)" stroke-width="1.4" />
+        <text x="28" y="385" font-size="12" font-weight="700" fill="var(--chart-3)">L4 工具执行面</text>
+        <text x="28" y="403" font-size="11" fill="var(--muted-foreground)">隔离片场与后期</text>
+        <text x="28" y="421" font-size="10.5" fill="var(--chart-6)">✓ 沙箱镜像已建</text>
+        <text x="28" y="438" font-size="10.5" fill="var(--muted-foreground)">Go 确定性调用</text>
+
+        <!-- 工具层统一外框 -->
+        <rect x="150" y="368" width="760" height="78" rx="10"
+              fill="var(--card)" stroke="var(--chart-3)" stroke-width="1.7" />
+
+        <g class="node-group" data-node="tool_retrieval" data-flows="all context">
+          <rect class="node-box" x="166" y="378" width="224" height="58" rx="8"
+                fill="color-mix(in srgb, var(--chart-6) 10%, transparent)" stroke="var(--chart-6)" stroke-width="1.4" />
+          <text x="278" y="400" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--foreground)">向量检索工具 (Embedding)</text>
+          <text x="278" y="420" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">按分镜语义捞取 Top-K 避坑与 Skill</text>
+        </g>
+
+        <g class="node-group" data-node="tool_sandbox" data-flows="all render evolve">
+          <rect class="node-box" x="418" y="378" width="224" height="58" rx="8"
+                fill="color-mix(in srgb, var(--chart-3) 10%, transparent)" stroke="var(--chart-3)" stroke-width="1.6" />
+          <text x="530" y="400" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--foreground)">Docker 沙箱调度器</text>
+          <text x="530" y="420" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">无网/限CPU内存 · -ql快检/-qh高清</text>
+        </g>
+
+        <g class="node-group" data-node="tool_ffmpeg" data-flows="all render evolve">
+          <rect class="node-box" x="670" y="378" width="224" height="58" rx="8"
+                fill="color-mix(in srgb, var(--chart-5) 10%, transparent)" stroke="var(--chart-5)" stroke-width="1.4" />
+          <text x="782" y="400" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--foreground)">FFmpeg 媒体处理工具</text>
+          <text x="782" y="420" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">抽 3~5 关键帧 · 高清无损拼接 MP4</text>
+        </g>
+
+        <!-- ==================== L5：记忆、Skill 与资产存储层 ==================== -->
+        <rect x="14" y="484" width="952" height="104" rx="12"
+              fill="color-mix(in srgb, var(--chart-6) 6%, transparent)"
+              stroke="color-mix(in srgb, var(--chart-6) 32%, transparent)" stroke-width="1.3" />
+        <text x="28" y="513" font-size="12" font-weight="700" fill="var(--chart-6)">L5 记忆存储层</text>
+        <text x="28" y="531" font-size="11" fill="var(--muted-foreground)">资产与长期大脑</text>
+        <text x="28" y="549" font-size="10.5" fill="var(--chart-6)">中环沉淀 · 长环淘汰</text>
+        <text x="28" y="566" font-size="10.5" fill="var(--muted-foreground)">PG · MinIO · Eval</text>
+
+        <g class="node-group" data-node="pg_memory" data-flows="all context evolve">
+          <rect class="node-box" x="150" y="498" width="230" height="76" rx="9"
+                fill="var(--card)" stroke="var(--chart-6)" stroke-width="1.7" />
+          <rect x="150" y="498" width="230" height="23" rx="9" fill="color-mix(in srgb, var(--chart-6) 14%, transparent)" />
+          <text x="265" y="514" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--foreground)">pgvector 记忆与 Skill 库</text>
+          <text x="265" y="538" text-anchor="middle" font-size="11.2" fill="var(--foreground)">Anti-pattern 避坑 · Verified Skill</text>
+          <text x="265" y="558" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">hit/success 归因打分 · 劣质淘汰</text>
+        </g>
+
+        <g class="node-group" data-node="pg_state" data-flows="all render evolve">
+          <rect class="node-box" x="415" y="498" width="230" height="76" rx="9"
+                fill="var(--card)" stroke="var(--chart-1)" stroke-width="1.6" />
+          <rect x="415" y="498" width="230" height="23" rx="9" fill="color-mix(in srgb, var(--chart-1) 14%, transparent)" />
+          <text x="530" y="514" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--foreground)">PostgreSQL 状态与监控库</text>
+          <text x="530" y="538" text-anchor="middle" font-size="11.2" fill="var(--foreground)">video_tasks / scene_jobs (短期记忆)</text>
+          <text x="530" y="558" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">trace_logs (Token · 耗时 · 成本)</text>
+        </g>
+
+        <g class="node-group" data-node="minio_eval" data-flows="all render evolve">
+          <rect class="node-box" x="680" y="498" width="230" height="76" rx="9"
+                fill="var(--card)" stroke="var(--chart-5)" stroke-width="1.6" />
+          <rect x="680" y="498" width="230" height="23" rx="9" fill="color-mix(in srgb, var(--chart-5) 14%, transparent)" />
+          <text x="795" y="514" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--foreground)">MinIO 成品库 &amp; cmd/eval</text>
+          <text x="795" y="538" text-anchor="middle" font-size="11.2" fill="var(--foreground)">MinIO/OSS 托管预览与最终 MP4</text>
+          <text x="795" y="558" text-anchor="middle" font-size="11" fill="var(--muted-foreground)">cmd/eval 25 题消融回归评测</text>
+        </g>
+
+        <!-- ==================== 层内与层间连接箭头（零交叉对称布局） ==================== -->
+        <!-- L1 内部 -->
+        <g class="flow-edge" data-flows="all context render">
+          <path d="M 382 53 L 413 53" fill="none" stroke="var(--chart-1)" stroke-width="1.7" marker-start="url(#arrow-primary)" marker-end="url(#arrow-primary)" />
+          <text x="397" y="45" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">SSE</text>
+        </g>
+        <g class="flow-edge" data-flows="all context render">
+          <path d="M 647 53 L 678 53" fill="none" stroke="var(--chart-2)" stroke-width="1.7" marker-start="url(#arrow-redis)" marker-end="url(#arrow-redis)" />
+          <text x="662" y="45" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">队列</text>
+        </g>
+
+        <!-- L1 <-> L2 -->
+        <g class="flow-edge" data-flows="all render">
+          <path d="M 530 84 L 530 132" fill="none" stroke="var(--chart-1)" stroke-width="1.7" marker-end="url(#arrow-primary)" />
+          <text x="540" y="112" font-size="10.5" fill="var(--muted-foreground)">取消信号 / 状态查询</text>
+        </g>
+        <g class="flow-edge" data-flows="all context render">
+          <path d="M 795 84 L 795 132" fill="none" stroke="var(--chart-2)" stroke-width="1.8" marker-start="url(#arrow-redis)" marker-end="url(#arrow-redis)" />
+          <text x="805" y="112" font-size="10.5" fill="var(--muted-foreground)">消费任务 ↔ 推送进度</text>
+        </g>
+
+        <!-- L2 -> L3 -->
+        <g class="flow-edge" data-flows="all context">
+          <path d="M 265 184 L 265 232" fill="none" stroke="var(--chart-5)" stroke-width="1.8" marker-end="url(#arrow-cyan)" />
+          <text x="275" y="212" font-size="10.5" fill="var(--muted-foreground)">1. 拆分镜 &amp; 组上下文</text>
+        </g>
+        <g class="flow-edge" data-flows="all context render evolve">
+          <path d="M 530 184 L 530 232" fill="none" stroke="var(--chart-5)" stroke-width="1.8" marker-end="url(#arrow-cyan)" />
+          <text x="540" y="212" font-size="10.5" fill="var(--muted-foreground)">2. 并发写码 / 触发修复</text>
+        </g>
+        <g class="flow-edge" data-flows="all render evolve">
+          <path d="M 795 184 L 795 232" fill="none" stroke="var(--chart-5)" stroke-width="1.8" marker-end="url(#arrow-cyan)" />
+          <text x="805" y="212" font-size="10.5" fill="var(--muted-foreground)">3. 视觉质检 / 异步复盘</text>
+        </g>
+
+        <!-- L3 内部 -->
+        <g class="flow-edge" data-flows="all context">
+          <path d="M 382 275 L 413 275" fill="none" stroke="var(--chart-4)" stroke-width="1.8" marker-end="url(#arrow-purple)" />
+          <text x="397" y="267" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">Prompt</text>
+        </g>
+        <g class="flow-edge" data-flows="all render evolve">
+          <path d="M 678 286 L 647 286" fill="none" stroke="var(--chart-3)" stroke-width="1.7" stroke-dasharray="4 3" marker-end="url(#arrow-warn)" />
+          <text x="662" y="278" text-anchor="middle" font-size="9.5" fill="var(--chart-3)">瑕疵</text>
+        </g>
+
+        <!-- L3 <-> L4 -->
+        <g class="flow-edge" data-flows="all context">
+          <path d="M 265 318 L 265 376" fill="none" stroke="var(--chart-6)" stroke-width="1.8" marker-start="url(#arrow-green)" marker-end="url(#arrow-green)" />
+          <text x="275" y="347" font-size="10.5" fill="var(--muted-foreground)">检索注入 Top-K</text>
+        </g>
+        <g class="flow-edge" data-flows="all render evolve">
+          <path d="M 530 318 L 530 376" fill="none" stroke="var(--chart-3)" stroke-width="1.8" marker-start="url(#arrow-warn)" marker-end="url(#arrow-warn)" />
+          <text x="540" y="347" font-size="10.5" fill="var(--muted-foreground)">代码渲染 ↔ Traceback</text>
+        </g>
+        <g class="flow-edge" data-flows="all render evolve">
+          <path d="M 795 376 L 795 318" fill="none" stroke="var(--chart-5)" stroke-width="1.8" marker-end="url(#arrow-cyan)" />
+          <text x="805" y="347" font-size="10.5" fill="var(--muted-foreground)">抽 3~5 张关键帧</text>
+        </g>
+
+        <!-- L4 内部 -->
+        <g class="flow-edge" data-flows="all render">
+          <path d="M 644 407 L 668 407" fill="none" stroke="var(--chart-3)" stroke-width="1.6" marker-end="url(#arrow-warn)" />
+        </g>
+
+        <!-- L4 <-> L5 -->
+        <g class="flow-edge" data-flows="all context">
+          <path d="M 265 438 L 265 496" fill="none" stroke="var(--chart-6)" stroke-width="1.8" marker-start="url(#arrow-green)" marker-end="url(#arrow-green)" />
+          <text x="275" y="472" font-size="10.5" fill="var(--muted-foreground)">pgvector 语义匹配</text>
+        </g>
+        <g class="flow-edge" data-flows="all render evolve">
+          <path d="M 530 438 L 530 496" fill="none" stroke="var(--chart-1)" stroke-width="1.7" marker-start="url(#arrow-primary)" marker-end="url(#arrow-primary)" />
+          <text x="540" y="472" font-size="10.5" fill="var(--muted-foreground)">写分镜状态 &amp; Trace</text>
+        </g>
+        <g class="flow-edge" data-flows="all render">
+          <path d="M 795 438 L 795 496" fill="none" stroke="var(--chart-5)" stroke-width="1.8" marker-end="url(#arrow-cyan)" />
+          <text x="805" y="472" font-size="10.5" fill="var(--muted-foreground)">成品 MP4 上传</text>
+        </g>
+
+        <!-- L5 内部：归因打分与离线评测 -->
+        <g class="flow-edge" data-flows="all evolve">
+          <path d="M 413 538 L 382 538" fill="none" stroke="var(--chart-6)" stroke-width="1.7" stroke-dasharray="4 3" marker-end="url(#arrow-green)" />
+          <text x="397" y="530" text-anchor="middle" font-size="9.5" fill="var(--chart-6)">打分</text>
+        </g>
+        <g class="flow-edge" data-flows="all evolve">
+          <path d="M 678 538 L 647 538" fill="none" stroke="var(--chart-6)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow-green)" />
+          <text x="662" y="530" text-anchor="middle" font-size="9.5" fill="var(--muted-foreground)">回归</text>
+        </g>
+
+        <!-- 右侧外绕回环：Reflector 异步复盘 -> pgvector 记忆与 Skill 库（零交叉） -->
+        <g class="flow-edge" data-flows="all evolve">
+          <path d="M 910 296 L 944 296 L 944 610 L 265 610 L 265 576" fill="none" stroke="var(--chart-6)" stroke-width="1.9" stroke-dasharray="6 4" marker-end="url(#arrow-green)" />
+          <rect x="442" y="599" width="336" height="20" rx="4" fill="var(--surface)" />
+          <text x="610" y="613" text-anchor="middle" font-size="11" font-weight="600" fill="var(--chart-6)">
+            中环异步复盘：Reflector 提炼新避坑规则 &amp; Verified Skill 向量化入库
+          </text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="info-bar">
+      <div class="info-main">
+        <span id="info-title" class="info-title">全览 5 层宏观架构</span>
+        <span class="info-sep">·</span>
+        <span id="info-desc" class="info-desc">整套系统像一座“自动科普动画制片厂”：Go 控制面负责并发调度与强杀，Agent 负责动态拼上下文写码/修错/质检，Docker+FFmpeg 当确定性隔离工具，PostgreSQL(pgvector) 负责状态持久化与记忆/Skill 的优胜劣汰。</span>
+      </div>
+      <span id="info-file" class="info-file">L1 接入调度 → L2 Go DAG → L3 多Agent → L4 沙箱工具 → L5 记忆存储</span>
+    </div>
+  </div>
+
+  <script>
+    const flowMeta = {
+      all: {
+        title: "全览 5 层宏观架构",
+        desc: "整套系统像一座“自动科普动画制片厂”：Go 控制面负责并发调度与强杀，Agent 负责动态拼上下文写码/修错/质检，Docker+FFmpeg 当确定性隔离工具，PostgreSQL(pgvector) 负责状态持久化与记忆/Skill 的优胜劣汰。",
+        file: "L1 接入调度 → L2 Go DAG → L3 多Agent → L4 沙箱工具 → L5 记忆存储"
+      },
+      context: {
+        title: "① 动态上下文与记忆 / Skill 组装链路",
+        desc: "不是把历史聊天一股脑塞给模型！Planner 拆出分镜后，Go 编排器调用向量检索工具去 pgvector 按当前分镜语义捞出 Top-K 避坑规则（Anti-pattern）和验证过的动画模板（Verified Skill），与基础规范动态拼装成精简 Prompt 喂给 Coder。",
+        file: "internal/agent · internal/memory · evolution_memories (pgvector)"
+      },
+      render: {
+        title: "② 确定性工具执行与两阶段渲染交付链路",
+        desc: "工具全由 Go 状态机确定性驱动（绝不让 LLM 自由调 Shell）：先在无网限资源的 Docker 沙箱用低清 -ql 快检，报错清洗 Traceback 局部重修；跑通后 FFmpeg 抽 3~5 帧给 VLM 查重叠/越界；全部分镜过关再并发跑高清 -qh 并由 FFmpeg 拼接上传 MinIO。",
+        file: "internal/orchestrator → internal/sandbox → internal/media → MinIO"
+      },
+      evolve: {
+        title: "③ 三层自进化与防记忆污染闭环",
+        desc: "短环：单任务内结合 Traceback 与 VLM 视觉反馈最多局部修 3 轮；中环：任务完成后异步触发 Reflector 复盘修复过程，提炼新避坑规则与 Verified Skill 写入 pgvector；长环：按 injected_memory_ids 统计 hit_count/success_count，自动降权淘汰拉低通过率的劣质经验，并由 cmd/eval 25 题回归验证。",
+        file: "internal/memory · internal/agent/reflector · cmd/eval"
+      }
+    };
+
+    const nodeMeta = {
+      frontend: {
+        title: "L1 · 极简前端（web/index.html）",
+        desc: "单文件原生 HTML 页面：用户输入科普主题（如“冒泡排序”）、通过 EventSource 订阅 SSE 实时查看每个分镜的生成与修复日志、一键触发取消，完成后直接在线播放成品 MP4。",
+        file: "web/index.html"
+      },
+      gateway: {
+        title: "L1 · Gin API 网关 & 治理层",
+        desc: "对外提供任务提交、SSE 进度推送、取消任务与产物查询接口；内置用户限流与单任务 Token 预算硬限制，防止异常死循环烧干 API 额度。",
+        file: "cmd/server/main.go · internal/api · internal/governance"
+      },
+      redis: {
+        title: "L1 · Redis 7 异步总线（常驻容器）",
+        desc: "三职合一：Redis Stream 当异步任务队列（消费者组 / ACK / 重试），Pub/Sub 向 Gin SSE 广播实时分镜进度并分发取消信号，同时承载用户限流计数。",
+        file: "docker-compose.yml (redis:7)"
+      },
+      orchestrator: {
+        title: "L2 · Go DAG 编排器（总导演）",
+        desc: "核心并发控制面：用 errgroup + 信号量同时调度多个分镜生成与渲染，执行“低清快检 -ql → 全部通过后并发高清 -qh”两阶段管线，并监听 context.Context 在超时或取消时瞬间级联强杀所有活跃 Docker 容器。",
+        file: "internal/orchestrator"
+      },
+      planner_ctx: {
+        title: "L3 · Planner Agent + 上下文组装器",
+        desc: "Planner 先把科普主题拆成结构化分镜脚本；随后上下文组装器为每个分镜按需现拼 Prompt = Manim 基础规范 + 当前分镜脚本 + 从 pgvector 检索出的 Top-K 避坑规则与可复用 Skill 代码模板。",
+        file: "internal/agent/planner · Context Assembler"
+      },
+      coder_repair: {
+        title: "L3 · Scene Coder & Repair Agent",
+        desc: "Coder 拿着组装好的精准上下文并行写出各分镜 Manim 代码；一旦低清渲染报错或 VLM 发现画面遮挡/出框，Repair Agent 只针对出错的单个分镜局部重修（上限 3 轮防死循环）。",
+        file: "internal/agent/coder · internal/agent/repair"
+      },
+      vlm_reflector: {
+        title: "L3 · VLM 视觉质检 & Reflector 复盘 Agent",
+        desc: "VLM 审看 FFmpeg 抽出的 3~5 张关键帧，输出结构化视觉瑕疵 JSON（重叠/越界/黑屏）打回重修；Reflector 在任务完成后异步复盘“怎么修好的”，把经验抽象成 Anti-pattern 或 Verified Skill。",
+        file: "internal/agent/vlm · internal/agent/reflector"
+      },
+      tool_retrieval: {
+        title: "L4 · 向量检索工具（Embedding Retriever）",
+        desc: "由 Go 编排器在 Coder 动笔前自动调用：将分镜描述转为向量，去 pgvector 检索最相关且高分激活的避坑规则与动画 Skill，并把命中的 ID 记录下来供后续归因打分。",
+        file: "internal/memory/retriever.go"
+      },
+      tool_sandbox: {
+        title: "L4 · Docker 安全沙箱调度器",
+        desc: "通过 Docker Socket 动态拉起一次性 manim-sandbox 容器（无网、限 CPU/内存/超时）执行 LLM 生成的 Python 代码；监听 ctx.Done() 强杀 docker rm -f 防孤儿容器，并清洗 ANSI 日志提取核心 Traceback。",
+        file: "internal/sandbox · docker/manim-sandbox/Dockerfile"
+      },
+      tool_ffmpeg: {
+        title: "L4 · FFmpeg 媒体处理工具",
+        desc: "承担两项确定性后期任务：低清渲染通过后抽取 3~5 张关键帧交给 VLM 质检；全部分镜高清 -qh 渲染完成后，按分镜顺序无损拼接成完整 MP4。",
+        file: "internal/media"
+      },
+      pg_memory: {
+        title: "L5 · pgvector 长期记忆与 Skill 库（evolution_memories）",
+        desc: "存放两类可进化资产：Anti-pattern（避坑教训）和 Verified Skill（验证过的动画代码积木）；通过 hit_count（被注入次数）与 success_count（注入后首次通过次数）动态算分，自动淘汰拉低通过率的噪声规则防“记忆污染”。",
+        file: "internal/memory · PostgreSQL (pgvector)"
+      },
+      pg_state: {
+        title: "L5 · PostgreSQL 状态机与可观测库",
+        desc: "保存主任务表（video_tasks）、分镜短期记忆与状态表（scene_jobs，含 injected_memory_ids 与修复轮次）、以及全链路成本日志表（trace_logs，统计各 Agent 耗时与 Token 消耗）。",
+        file: "internal/repo · video_tasks / scene_jobs / trace_logs"
+      },
+      minio_eval: {
+        title: "L5 · MinIO 成品存储 & cmd/eval 离线评测",
+        desc: "MinIO 托管低清预览片与最终高清 MP4；cmd/eval 负责在固定 25 题科普 Benchmark 上跑四组消融对照（Baseline / +Traceback / +VLM / +自进化），量化验证 Pass@1、修复轮次与耗时收益。",
+        file: "internal/repo/minio · cmd/eval · bench/topics.json"
+      }
+    };
+
+    const buttons = document.querySelectorAll(".flow-btn");
+    const nodes = document.querySelectorAll(".node-group");
+    const edges = document.querySelectorAll(".flow-edge");
+    const infoTitle = document.getElementById("info-title");
+    const infoDesc = document.getElementById("info-desc");
+    const infoFile = document.getElementById("info-file");
+
+    function setInfo(meta) {
+      infoTitle.textContent = meta.title;
+      infoDesc.textContent = meta.desc;
+      infoFile.textContent = meta.file;
+    }
+
+    function applyFlow(flow) {
+      buttons.forEach(btn => btn.classList.toggle("active", btn.dataset.flow === flow));
+      nodes.forEach(n => {
+        n.classList.remove("node-selected");
+        const flows = n.dataset.flows.split(" ");
+        n.classList.toggle("dimmed", flow !== "all" && !flows.includes(flow));
+      });
+      edges.forEach(e => {
+        const flows = e.dataset.flows.split(" ");
+        const match = flow === "all" || flows.includes(flow);
+        e.classList.toggle("dimmed", !match);
+        const path = e.querySelector("path");
+        if (path) path.classList.toggle("edge-active", flow !== "all" && match);
+      });
+      setInfo(flowMeta[flow]);
+    }
+
+    buttons.forEach(btn => btn.addEventListener("click", () => applyFlow(btn.dataset.flow)));
+    nodes.forEach(n => {
+      n.addEventListener("click", () => {
+        nodes.forEach(x => x.classList.remove("node-selected"));
+        n.classList.add("node-selected");
+        const key = n.dataset.node;
+        if (nodeMeta[key]) setInfo(nodeMeta[key]);
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+# =============================================================================
+# agent-manim 本地基础设施编排文件（Docker Compose）
+# 作用：一键启动 Go 后端依赖的三大中间件：
+#   1. PostgreSQL 16 + pgvector：业务状态机 + 向量检索 + 全文检索（一库三用）
+#   2. Redis 7：Redis Stream 异步任务队列 + Pub/Sub SSE 推流 + Lua 滑动窗口限流
+#   3. MinIO：S3 兼容对象存储，存放渲染视频与 VLM 质检关键帧
+#
+# 常用命令：
+#   启动并后台运行：docker compose up -d
+#   查看健康状态：  docker compose ps
+#   查看某服务日志：docker compose logs -f postgres
+#   停止并删容器：  docker compose down        （数据保留在 volumes 中）
+#   彻底清空数据：  docker compose down -v     （慎用，会删掉数据库和对象存储数据）
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1. PostgreSQL 16 + pgvector
+  # ---------------------------------------------------------------------------
+  postgres:
+    # 使用 pgvector 官方镜像（内置 PostgreSQL 16 和 pgvector 向量插件），省去手动编译扩展
+    image: pgvector/pgvector:pg16
+    # 固定容器名称，方便后续用 docker exec -it agent-manim-postgres psql ... 进库调试
+    container_name: agent-manim-postgres
+    # 容器异常退出或 Docker Desktop 重启时自动拉起；手动 docker compose stop 后不会自启
+    restart: unless-stopped
+    # 环境变量：语法 ${变量名:-默认值} 表示优先读取同目录 .env 文件，未配置时回退到默认值
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-agent_manim}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agent_manim_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-agent_manim}
+    ports:
+      # 端口映射格式为 "宿主机端口:容器内端口"
+      # 默认将容器 5432 映射到宿主机 15432，避免与本机可能已装的 PostgreSQL 冲突
+      - "${POSTGRES_PORT:-15432}:5432"
+    volumes:
+      # 将命名数据卷 pg_data 挂载到容器的 PG 数据目录，重建容器后表结构和数据不丢失
+      - pg_data:/var/lib/postgresql/data
+    # 健康检查：确认数据库不仅进程起来了，而且真的可以接收 SQL 连接
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agent_manim} -d ${POSTGRES_DB:-agent_manim}"]
+      interval: 5s    # 每 5 秒检查一次
+      timeout: 5s     # 单次检查超时时间
+      retries: 10     # 连续失败 10 次才判定为 unhealthy
+
+  # ---------------------------------------------------------------------------
+  # 2. Redis 7
+  # ---------------------------------------------------------------------------
+  redis:
+    # Alpine 轻量版 Redis 7（体积小、启动快）
+    image: redis:7-alpine
+    container_name: agent-manim-redis
+    restart: unless-stopped
+    # 开启 AOF（Append Only File）持久化：
+    # 后续 S7 使用 Redis Stream + 消费者组（XACK/XCLAIM）管理渲染任务，
+    # 开启 AOF 可确保容器重启后队列消息和消费进度不丢失
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      # 宿主机默认使用 16379，避开本机可能被其他项目占用的默认 6379 端口
+      - "${REDIS_PORT:-16379}:6379"
+    volumes:
+      # 持久化保存 AOF / RDB 数据文件
+      - redis_data:/data
+    healthcheck:
+      # 向 Redis 发送 PING，返回 PONG 即表示服务健康
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------------------------------------------------------------------------
+  # 3. MinIO（S3 兼容对象存储）
+  # ---------------------------------------------------------------------------
+  minio:
+    # 注：官方 minio/minio 已从 Docker Hub 下架，改用社区镜像 pgsty/minio（兼容原版 MinIO API 与控制台）
+    image: pgsty/minio:latest
+    container_name: agent-manim-minio
+    restart: unless-stopped
+    # 启动对象存储服务，数据存放在容器内 /data 目录，并指定 Web 管理控制台监听 9001 端口
+    command: server /data --console-address ":9001"
+    environment:
+      # 管理员账号密码（同时用于登录 Web 控制台和 Go 客户端访问 API，密码需至少 8 位）
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+    ports:
+      # 9000（宿主机 19000）：S3 API 端口，Go 后端上传视频、生成浏览器直连预签名 URL 用它
+      - "${MINIO_API_PORT:-19000}:9000"
+      # 9001（宿主机 19001）：Web 控制台端口，浏览器打开 http://localhost:19001 可视化查看文件
+      - "${MINIO_CONSOLE_PORT:-19001}:9001"
+    volumes:
+      # 持久化保存上传的视频、关键帧等对象文件
+      - minio_data:/data
+    healthcheck:
+      # 使用镜像内置的 MinIO Client (mc) 检查本地服务是否就绪
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+# -----------------------------------------------------------------------------
+# 顶层命名数据卷（Named Volumes）声明
+# 由 Docker 统一管理物理路径，相比直接挂载宿主机目录，在 Windows/Docker Desktop 下
+# I/O 性能更好，且不会遇到 Linux 文件权限映射问题（尤其是 PostgreSQL 数据目录）
+# -----------------------------------------------------------------------------
+volumes:
+  pg_data:
+  redis_data:
+  minio_data:

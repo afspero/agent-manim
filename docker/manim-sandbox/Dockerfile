@@ -12,3 +12,5 @@ RUN apt-get update && \
 USER manimuser
 
 WORKDIR /manim
+
+COPY --chown=manimuser:manimuser manim_probe.py /opt/agent-manim/manim_probe.py

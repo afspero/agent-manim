@@ -30,7 +30,7 @@ type Config struct {
 	Embedding ModelEndpoint `envPrefix:"EMBEDDING_"`
 	Jev       JevConfig     `envPrefix:"JEV_"`
 
-	// 全链路功能开关（支撑五组消融实验与上游异常降级）
+	// 全链路功能开关（支撑六组消融实验与上游异常降级）
 	Flags FeatureFlags
 }
 
@@ -76,7 +76,7 @@ type ModelEndpoint struct {
 	BaseURL string        `env:"BASE_URL" envDefault:"https://api.openai.com/v1"`
 	APIKey  string        `env:"API_KEY"`
 	Model   string        `env:"MODEL"`
-	Timeout time.Duration `env:"TIMEOUT" envDefault:"60s"`
+	Timeout time.Duration `env:"TIMEOUT" envDefault:"120s"`
 }
 
 type JevConfig struct {
@@ -86,11 +86,13 @@ type JevConfig struct {
 }
 
 type FeatureFlags struct {
-	EnableRepair       bool `env:"ENABLE_REPAIR" envDefault:"true"`
-	EnableVLM          bool `env:"ENABLE_VLM" envDefault:"true"`
-	EnableHybridMemory bool `env:"ENABLE_HYBRID_MEMORY" envDefault:"true"`
-	EnableEvolution    bool `env:"ENABLE_EVOLUTION" envDefault:"true"`
-	EnableJev          bool `env:"ENABLE_JEV" envDefault:"true"`
+	EnableRepair             bool `env:"ENABLE_REPAIR" envDefault:"true"`
+	EnableDeterministicAudit bool `env:"ENABLE_DETERMINISTIC_AUDIT" envDefault:"true"`
+	EnableVLM                bool `env:"ENABLE_VLM" envDefault:"true"`
+	EnableHybridMemory       bool `env:"ENABLE_HYBRID_MEMORY" envDefault:"true"`
+	EnableEvolution          bool `env:"ENABLE_EVOLUTION" envDefault:"true"`
+	EnableJev                bool `env:"ENABLE_JEV" envDefault:"true"`
+	EnableTTS                bool `env:"ENABLE_TTS" envDefault:"false"`
 }
 
 // Load 从默认 .env（若存在）与环境变量加载并校验配置。
@@ -109,18 +111,30 @@ func LoadFromEnvFile(envFile string) (*Config, error) {
 			return nil, fmt.Errorf("读取 %s 失败: %w", envFile, err)
 		}
 		for k, v := range fileVals {
-			merged[k] = v
+			if k != "" {
+				merged[k] = v
+			}
 		}
 	}
 
 	// 2. 再叠加上系统环境变量（覆盖同名 .env 配置）
-	for _, kv := range os.Environ() {
-		if k, v, ok := strings.Cut(kv, "="); ok {
-			merged[k] = v
-		}
-	}
+	// 过滤空键名：Windows cmd.exe 会注入 "=E:=E:\path" 这类隐藏盘符变量，
+	// 若不跳过 k==""，merged[""] 会导致 caarlos0/env 误把所有无 tag 嵌套结构体当作标量解析。
+	mergeEnviron(merged, os.Environ())
 
 	// 3. 按 struct tag 自动解析并填默认值
+	return parseMergedConfig(merged)
+}
+
+func mergeEnviron(dst map[string]string, environ []string) {
+	for _, kv := range environ {
+		if k, v, ok := strings.Cut(kv, "="); ok && k != "" {
+			dst[k] = v
+		}
+	}
+}
+
+func parseMergedConfig(merged map[string]string) (*Config, error) {
 	cfg, err := env.ParseAsWithOptions[Config](env.Options{Environment: merged})
 	if err != nil {
 		return nil, fmt.Errorf("解析配置失败: %w", err)

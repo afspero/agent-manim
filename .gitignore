@@ -16,9 +16,10 @@ coverage.out
 !.env.example
 
 # Temporary & Manim render artifacts
+outputs/
 tmp_test/
 tmp/
-media/
+/media/
 .cache/
 __pycache__/
 *.py[cod]

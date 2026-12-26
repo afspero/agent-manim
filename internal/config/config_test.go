@@ -26,8 +26,11 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Sandbox.MaxConcurrency != 4 {
 		t.Errorf("期望默认并发上限=4, 实际=%d", cfg.Sandbox.MaxConcurrency)
 	}
-	if !cfg.Flags.EnableRepair || !cfg.Flags.EnableVLM || !cfg.Flags.EnableHybridMemory || !cfg.Flags.EnableEvolution || !cfg.Flags.EnableJev {
-		t.Errorf("期望默认所有 FeatureFlags 全开, 实际=%+v", cfg.Flags)
+	if !cfg.Flags.EnableRepair || !cfg.Flags.EnableDeterministicAudit || !cfg.Flags.EnableVLM || !cfg.Flags.EnableHybridMemory || !cfg.Flags.EnableEvolution || !cfg.Flags.EnableJev {
+		t.Errorf("期望默认主链路 FeatureFlags 全开, 实际=%+v", cfg.Flags)
+	}
+	if cfg.Flags.EnableTTS {
+		t.Errorf("期望默认 EnableTTS=false, 实际=true")
 	}
 }
 
@@ -41,6 +44,8 @@ SANDBOX_QL_TIMEOUT=30s
 STRONG_LLM_MODEL='qwen3-32b'
 ENABLE_JEV=false
 ENABLE_VLM=false
+ENABLE_DETERMINISTIC_AUDIT=false
+ENABLE_TTS=true
 `
 	if err := os.WriteFile(envPath, []byte(content), 0o600); err != nil {
 		t.Fatalf("写入临时 .env 失败: %v", err)
@@ -70,6 +75,12 @@ ENABLE_VLM=false
 	if !cfg.Flags.EnableVLM {
 		t.Errorf("系统环境变量应覆盖 ENABLE_VLM 为 true")
 	}
+	if cfg.Flags.EnableDeterministicAudit {
+		t.Errorf("期望 EnableDeterministicAudit=false, 实际 true")
+	}
+	if !cfg.Flags.EnableTTS {
+		t.Errorf("期望 EnableTTS=true, 实际 false")
+	}
 }
 
 func TestLoadValidationErrors(t *testing.T) {
@@ -79,5 +90,25 @@ func TestLoadValidationErrors(t *testing.T) {
 	_, err := LoadFromEnvFile("")
 	if err == nil {
 		t.Fatal("非法配置应返回校验错误，但实际返回 nil")
+	}
+}
+
+func TestMergeEnvironIgnoresWindowsCmdDriveVars(t *testing.T) {
+	merged := make(map[string]string)
+	mergeEnviron(merged, []string{
+		`=E:=E:\project\agent-manim`,
+		`=C:=C:\Users\ry`,
+		`SERVER_ADDR=:19080`,
+	})
+
+	if _, hasEmpty := merged[""]; hasEmpty {
+		t.Fatal("不应保留 Windows cmd.exe 盘符变量切出的空键名")
+	}
+	cfg, err := parseMergedConfig(merged)
+	if err != nil {
+		t.Fatalf("含 Windows cmd 盘符环境变量时解析不应失败: %v", err)
+	}
+	if cfg.Server.Addr != ":19080" {
+		t.Errorf("期望 Addr=:19080，实际=%s", cfg.Server.Addr)
 	}
 }

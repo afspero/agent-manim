@@ -1,0 +1,1765 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>agent-manim · 柔和 Bento 科普动画创作台</title>
+  <style>
+    :root {
+      --bg-a: #eef2ff;
+      --bg-b: #f8fafc;
+      --bg-c: #f5f3ff;
+      --card: rgba(255, 255, 255, 0.86);
+      --card-strong: rgba(255, 255, 255, 0.96);
+      --border: rgba(226, 232, 240, 0.9);
+      --border-strong: rgba(199, 210, 254, 0.95);
+      --text: #0f172a;
+      --muted: #64748b;
+      --subtle: #94a3b8;
+      --accent-1: #4f46e5;
+      --accent-2: #7c3aed;
+      --accent-soft: #eef2ff;
+      --ok-bg: #ecfdf5;
+      --ok-text: #047857;
+      --ok-bd: #a7f3d0;
+      --warn-bg: #fffbeb;
+      --warn-text: #b45309;
+      --warn-bd: #fde68a;
+      --err-bg: #fff1f2;
+      --err-text: #be123c;
+      --err-bd: #fecdd3;
+      --shadow-sm: 0 2px 10px rgba(79, 70, 229, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 12px 32px rgba(79, 70, 229, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
+      --radius-lg: 22px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(640px 420px at 8% 4%, rgba(129, 140, 248, 0.16), transparent 65%),
+        radial-gradient(560px 380px at 92% 10%, rgba(167, 139, 250, 0.16), transparent 65%),
+        radial-gradient(520px 360px at 50% 96%, rgba(56, 189, 248, 0.10), transparent 65%),
+        linear-gradient(135deg, var(--bg-a) 0%, var(--bg-b) 48%, var(--bg-c) 100%);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px 20px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .bento-card {
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      padding: 20px;
+    }
+
+    /* 顶部导航 Bento 条 */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 16px rgba(99, 102, 241, 0.28);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #fff;
+      border: 1px solid var(--border);
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+    }
+
+    .dot.busy {
+      background: #6366f1;
+      animation: pulse 1.3s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.65; }
+    }
+
+    /* 主体 Bento 网格 */
+    .grid-main {
+      display: grid;
+      grid-template-columns: minmax(340px, 460px) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .grid-main { grid-template-columns: 1fr; }
+    }
+
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-1);
+    }
+
+    /* 角色切换 Segmented Control */
+    .segmented {
+      display: inline-flex;
+      background: #f1f5f9;
+      padding: 4px;
+      border-radius: 12px;
+      gap: 4px;
+      width: 100%;
+      margin-bottom: 12px;
+    }
+
+    .seg-btn {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .seg-btn.active {
+      background: #fff;
+      color: var(--accent-1);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+    }
+
+    /* 厂商预设胶囊 */
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+
+    .chip {
+      border: 1px solid var(--border);
+      background: rgba(248, 250, 252, 0.9);
+      color: #475569;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chip:hover {
+      border-color: #a5b4fc;
+      color: var(--accent-1);
+      background: #fff;
+    }
+
+    .chip.active {
+      background: var(--accent-soft);
+      border-color: #818cf8;
+      color: var(--accent-1);
+      font-weight: 600;
+    }
+
+    .chip .del-x {
+      font-size: 13px;
+      line-height: 1;
+      opacity: 0.6;
+      padding: 0 2px;
+    }
+    .chip .del-x:hover { opacity: 1; color: var(--err-text); }
+
+    /* 表单控件 */
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field:last-child { margin-bottom: 0; }
+
+    .field label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 6px;
+    }
+
+    .field label span.hint {
+      font-weight: 400;
+      color: var(--subtle);
+      font-size: 11px;
+    }
+
+    .input, .textarea, .select {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: rgba(248, 250, 252, 0.88);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      font-size: 13px;
+      color: var(--text);
+      outline: none;
+      transition: all 0.16s ease;
+      font-family: var(--sans);
+    }
+
+    .input.mono { font-family: var(--mono); font-size: 12px; }
+
+    .input:focus, .textarea:focus, .select:focus {
+      background: #fff;
+      border-color: #818cf8;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+    }
+
+    .textarea {
+      resize: vertical;
+      min-height: 86px;
+      line-height: 1.55;
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .input-wrap .input { padding-right: 42px; }
+
+    .eye-btn {
+      position: absolute;
+      right: 8px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 12px;
+      padding: 4px 6px;
+      border-radius: 6px;
+    }
+    .eye-btn:hover { background: #e2e8f0; color: var(--text); }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .row-2 { grid-template-columns: 1fr; }
+    }
+
+    /* 按钮体系 */
+    .btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 11px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      border-color: #a5b4fc;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-primary {
+      border: none;
+      color: #fff;
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+      padding: 10px 20px;
+      font-size: 13px;
+      box-shadow: 0 8px 20px rgba(99, 102, 241, 0.28);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.04);
+      box-shadow: 0 10px 24px rgba(99, 102, 241, 0.34);
+    }
+
+    .btn-danger {
+      border: 1px solid var(--err-bd);
+      background: var(--err-bg);
+      color: var(--err-text);
+      padding: 10px 18px;
+      font-size: 13px;
+    }
+
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+      color: var(--muted);
+      padding: 6px 10px;
+    }
+    .btn-ghost:hover:not(:disabled) {
+      background: rgba(241, 245, 249, 0.9);
+      color: var(--text);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    /* 开关行 */
+    .toggle-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin: 10px 0 4px;
+    }
+
+    .check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: #334155;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .check-label input {
+      accent-color: var(--accent-1);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    /* 连通性状态提示条 */
+    .status-banner {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      line-height: 1.45;
+      display: none;
+    }
+    .status-banner.show { display: block; }
+    .status-banner.ok { background: var(--ok-bg); color: var(--ok-text); border: 1px solid var(--ok-bd); }
+    .status-banner.err { background: var(--err-bg); color: var(--err-text); border: 1px solid var(--err-bd); }
+    .status-banner.info { background: var(--accent-soft); color: var(--accent-1); border: 1px solid #c7d2fe; }
+
+    /* 流水线 5 步卡片 */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 680px) {
+      .stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .step {
+      padding: 10px 11px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: rgba(248, 250, 252, 0.85);
+      transition: all 0.2s ease;
+    }
+
+    .step .s-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+    }
+
+    .step .s-desc {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .step.active {
+      background: var(--accent-soft);
+      border-color: #818cf8;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.14);
+    }
+    .step.active .s-name { color: var(--accent-1); }
+
+    .step.done {
+      background: var(--ok-bg);
+      border-color: var(--ok-bd);
+    }
+    .step.done .s-name { color: var(--ok-text); }
+
+    .step.warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-bd);
+    }
+    .step.warn .s-name { color: var(--warn-text); }
+
+    .step.failed {
+      background: var(--err-bg);
+      border-color: var(--err-bd);
+    }
+    .step.failed .s-name { color: var(--err-text); }
+
+    /* 指标小条 */
+    .metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .metric-pill {
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: #f1f5f9;
+      color: #334155;
+    }
+
+    /* 影院视频播放器 */
+    .cinema-box {
+      border-radius: 16px;
+      background: linear-gradient(180deg, #0d1323 0%, #070b14 100%);
+      border: 1px solid rgba(30, 41, 59, 0.9);
+      overflow: hidden;
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+    }
+
+    .cinema-box video {
+      width: 100%;
+      max-height: 440px;
+      display: block;
+      background: #000;
+    }
+
+    .cinema-empty {
+      padding: 42px 24px;
+      text-align: center;
+      color: #94a3b8;
+      max-width: 440px;
+    }
+
+    .cinema-empty .ce-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #e2e8f0;
+      margin-bottom: 8px;
+    }
+
+    .cinema-empty p {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .video-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .path-code {
+      font-family: var(--mono);
+      font-size: 11px;
+      background: #f1f5f9;
+      padding: 4px 9px;
+      border-radius: 8px;
+      color: #334155;
+      word-break: break-all;
+    }
+
+    /* 详情 Tabs */
+    .detail-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+
+    .dtab {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+
+    .dtab.active {
+      background: var(--accent-soft);
+      color: var(--accent-1);
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .log-box {
+      max-height: 260px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .log-line {
+      display: flex;
+      gap: 8px;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+
+    .log-time { color: var(--subtle); shrink: 0; }
+    .log-stage {
+      padding: 0 6px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #e2e8f0;
+      color: #334155;
+      height: fit-content;
+    }
+    .log-line.success .log-msg { color: var(--ok-text); }
+    .log-line.warn .log-msg { color: var(--warn-text); }
+    .log-line.error .log-msg { color: var(--err-text); }
+
+    .code-box {
+      max-height: 300px;
+      overflow: auto;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.55;
+      margin: 0;
+      white-space: pre;
+    }
+
+    .spec-card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .spec-card h4 {
+      margin: 0 0 6px;
+      font-size: 13px;
+      color: var(--accent-1);
+    }
+
+    .badge-final {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border: 1px solid var(--ok-bd);
+    }
+
+    .chip.final-chip.active {
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.24);
+    }
+
+    .gallery-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+
+    .gallery-item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      border-radius: 13px;
+      background: rgba(248, 250, 252, 0.9);
+      border: 1px solid var(--border);
+      transition: all 0.16s ease;
+    }
+
+    .gallery-item:hover {
+      background: #fff;
+      border-color: #c7d2fe;
+    }
+
+    .gallery-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .gallery-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .gallery-sub {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--mono);
+      margin-top: 2px;
+    }
+
+    .gallery-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      shrink: 0;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 顶部 Bento 导航条 -->
+    <header class="bento-card topbar">
+      <div class="brand">
+        <div class="brand-logo">AM</div>
+        <div>
+          <h1>agent-manim 科普动画创作台</h1>
+          <p>纯 Go 高并发控制面 · 无网安全沙箱 · 0-Token 几何审计 · 任意第三方模型接入</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="pill" id="active-model-pill">
+          <span class="dot" id="status-dot"></span>
+          <span id="active-model-text">DeepSeek · deepseek-chat</span>
+        </span>
+        <span class="pill" id="output-dir-pill" title="全部生成文件与视频均保存在当前项目目录">
+          项目目录: outputs/
+        </span>
+      </div>
+    </header>
+
+    <!-- 主体双栏 Bento 网格 -->
+    <main class="grid-main">
+      <!-- 左栏：第三方模型设置 + 科普创作 -->
+      <div class="col">
+        <!-- 卡片 1：第三方模型与 API 设置 -->
+        <section class="bento-card">
+          <div class="card-header">
+            <div class="card-title">模型与第三方 API 设置</div>
+            <span class="card-tag">OpenAI 兼容协议</span>
+          </div>
+
+          <!-- 角色分槽切换 -->
+          <div class="segmented" id="role-tabs">
+            <button class="seg-btn active" data-role="strong">主模型</button>
+            <button class="seg-btn" data-role="light">轻量模型</button>
+            <button class="seg-btn" data-role="vlm">视觉 VLM</button>
+            <button class="seg-btn" data-role="jev">Jev 裁判</button>
+          </div>
+
+          <!-- 轻量模型复用开关 -->
+          <div id="light-reuse-row" class="field hidden">
+            <label class="check-label">
+              <input type="checkbox" id="light-follow-strong" checked />
+              <span>轻量模型默认复用主模型配置（取消勾选可单独配置另一家第三方端点）</span>
+            </label>
+          </div>
+
+          <!-- Jev 启用开关 -->
+          <div id="jev-enable-row" class="field hidden">
+            <label class="check-label">
+              <input type="checkbox" id="jev-enabled" checked />
+              <span>启用 Jev (System 1) 快慢思考路由与门控（未填地址或超时将自动安全降级）</span>
+            </label>
+          </div>
+
+          <div id="role-form-wrap">
+            <!-- 快捷厂商预设 + 自定义预设 -->
+            <div class="chip-row" id="provider-chips"></div>
+
+            <div class="field">
+              <label>
+                <span id="label-baseurl">Base URL（支持任意第三方中转 / 自建地址）</span>
+                <span class="hint" id="hint-baseurl">自动拼接 /chat/completions</span>
+              </label>
+              <input id="cfg-baseurl" class="input mono" type="text" placeholder="https://api.deepseek.com/v1" />
+            </div>
+
+            <div class="row-2" id="key-model-grid">
+              <div class="field">
+                <label>
+                  <span>API Key</span>
+                  <span class="hint" id="server-key-hint">仅存本地浏览器</span>
+                </label>
+                <div class="input-wrap">
+                  <input id="cfg-apikey" class="input mono" type="password" placeholder="sk-..." autocomplete="off" />
+                  <button type="button" class="eye-btn" id="toggle-key-eye" title="显示/隐藏密钥">显示</button>
+                </div>
+              </div>
+              <div class="field" id="field-model-name">
+                <label>
+                  <span>模型名称 (Model ID)</span>
+                  <span class="hint">可手动输入任意模型</span>
+                </label>
+                <input id="cfg-model" class="input mono" type="text" placeholder="deepseek-chat" />
+              </div>
+            </div>
+
+            <div class="btn-row">
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn" id="btn-test-model">测试连通性</button>
+                <button type="button" class="btn" id="btn-save-preset">存为自定义预设</button>
+              </div>
+              <button type="button" class="btn btn-ghost" id="btn-clear-keys">清空本地密钥</button>
+            </div>
+
+            <div id="test-banner" class="status-banner"></div>
+          </div>
+        </section>
+
+        <!-- 卡片 2：科普主题创作 -->
+        <section class="bento-card">
+          <div class="card-header">
+            <div class="card-title">科普视频创作</div>
+            <span class="card-tag">Planner → Coder → 沙箱 → 自动修复</span>
+          </div>
+
+          <div class="chip-row" id="topic-examples">
+            <button type="button" class="chip" data-topic="用直观动画讲清楚快速排序的基准分区过程与时间复杂度">快速排序分区</button>
+            <button type="button" class="chip" data-topic="用几何拼接面积法直观证明勾股定理 a^2 + b^2 = c^2">勾股定理证明</button>
+            <button type="button" class="chip" data-topic="可视化演示二分查找如何在有序数组中每次缩小一半范围">二分查找原理</button>
+            <button type="button" class="chip" data-topic="用指针移动动画演示单链表原地反转的每一步">单链表反转</button>
+          </div>
+
+          <div class="field">
+            <label><span>输入科普主题或想讲解的知识点</span></label>
+            <textarea id="input-topic" class="textarea" placeholder="例如：用动画直观演示快速排序的分区过程，包含数组方块交换与复杂度公式...">用直观动画讲清楚快速排序的基准分区过程与时间复杂度</textarea>
+          </div>
+
+          <div class="row-2">
+            <div class="field">
+              <label><span>分镜数量</span></label>
+              <select id="opt-scenes" class="select">
+                <option value="1" selected>1 个分镜（单镜闭环快速出片）</option>
+                <option value="2">2 个分镜</option>
+                <option value="3">3 个分镜</option>
+                <option value="4">4 个分镜</option>
+              </select>
+            </div>
+            <div class="field">
+              <label><span>渲染画质</span></label>
+              <select id="opt-quality" class="select">
+                <option value="ql" selected>480p 快速预览 (-ql · 支持 L2 几何探针)</option>
+                <option value="qh">1080p 高清渲染 (-qh)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="toggle-list">
+            <label class="check-label">
+              <input type="checkbox" id="opt-probe" checked />
+              <span>开启 L2 几何探针（0 Token 拦截越界/重叠）</span>
+            </label>
+            <label class="check-label">
+              <input type="checkbox" id="opt-repair" checked />
+              <span>失败自动局部修复（上限 3 轮）</span>
+            </label>
+          </div>
+
+          <div class="btn-row">
+            <span style="font-size:12px; color:var(--muted);">产物保存在项目 <code style="font-family:var(--mono);">outputs/</code></span>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn btn-danger hidden" id="btn-cancel">强制取消</button>
+              <button type="button" class="btn btn-primary" id="btn-generate">开始生成科普视频</button>
+            </div>
+          </div>
+          <div id="run-banner" class="status-banner"></div>
+        </section>
+      </div>
+
+      <!-- 右栏：实时流水线 + 视频预览 + 代码/日志面板 -->
+      <div class="col">
+        <!-- 卡片 3：实时执行流水线 -->
+        <section class="bento-card">
+          <div class="card-header">
+            <div class="card-title">实时执行流水线</div>
+            <div class="metrics">
+              <span class="metric-pill" id="m-status">状态: 待命</span>
+              <span class="metric-pill" id="m-tokens">0 tokens</span>
+              <span class="metric-pill" id="m-elapsed">0.0s</span>
+            </div>
+          </div>
+
+          <div class="stepper" id="stepper">
+            <div class="step" data-step="planner">
+              <div class="s-name">1. Planner</div>
+              <div class="s-desc">结构化分镜</div>
+            </div>
+            <div class="step" data-step="coder">
+              <div class="s-name">2. Coder</div>
+              <div class="s-desc">ManimCE 代码</div>
+            </div>
+            <div class="step" data-step="sandbox">
+              <div class="s-name">3. L1 沙箱</div>
+              <div class="s-desc">无网容器渲染</div>
+            </div>
+            <div class="step" data-step="layout_audit">
+              <div class="s-name">4. L2 几何</div>
+              <div class="s-desc">越界与重叠体检</div>
+            </div>
+            <div class="step" data-step="done">
+              <div class="s-name">5. 最终成片</div>
+              <div class="s-desc">FFmpeg 拼接 MP4</div>
+            </div>
+          </div>
+
+          <!-- 最终成片 / 分镜切换器 -->
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+            <div id="scene-selector" class="chip-row hidden" style="margin-bottom:0;"></div>
+            <span id="player-mode-badge" class="badge-final hidden">最终完整成片</span>
+          </div>
+
+          <!-- 影院视频预览 -->
+          <div class="cinema-box" id="cinema-box">
+            <div class="cinema-empty" id="cinema-empty">
+              <div class="ce-title">等待生成或选择一条科普成片</div>
+              <p>生成完成后这里会自动展示拼接好的最终完整成片（final.mp4）；也可以点击下方「历史成片库」随时回看已生成的视频。</p>
+            </div>
+            <video id="video-player" controls class="hidden"></video>
+          </div>
+
+          <div class="video-meta" id="video-meta">
+            <span id="video-path-label">尚未产出视频</span>
+            <a id="btn-download-mp4" class="btn btn-primary hidden" style="padding:7px 14px; font-size:12px;" download>下载最终成片 MP4</a>
+          </div>
+        </section>
+
+        <!-- 卡片 4：日志 / SceneSpec / 代码 / 几何审计详情 -->
+        <section class="bento-card">
+          <div class="detail-tabs" id="detail-tabs">
+            <button class="dtab active" data-tab="logs">实时日志</button>
+            <button class="dtab" data-tab="spec">分镜剧本 (SceneSpec)</button>
+            <button class="dtab" data-tab="code">ManimCE 代码</button>
+            <button class="dtab" data-tab="audit">L2 几何审计</button>
+          </div>
+
+          <div class="panel active" id="panel-logs">
+            <div class="log-box" id="log-box">
+              <div class="log-line">
+                <span class="log-time">--:--:--</span>
+                <span class="log-stage">ready</span>
+                <span class="log-msg">系统就绪。配置保存在当前浏览器 localStorage，服务端不会落盘明文密钥。</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel" id="panel-spec">
+            <div id="spec-box" style="font-size:12px; color:var(--muted);">开始生成后，这里会展示 Planner 输出的结构化分镜旁白、画面规划与真值步骤。</div>
+          </div>
+
+          <div class="panel" id="panel-code">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <span style="font-size:12px; color:var(--muted);" id="code-meta">当前分镜最新代码</span>
+              <button type="button" class="btn" id="btn-copy-code">复制代码</button>
+            </div>
+            <pre class="code-box" id="code-box"># 尚未生成代码</pre>
+          </div>
+
+          <div class="panel" id="panel-audit">
+            <div id="audit-box" style="font-size:12px; color:var(--muted);">启用 L2 几何探针后，这里会展示安全区越界检测、文字/公式重叠率与采样统计（0 Token）。</div>
+          </div>
+        </section>
+
+        <!-- 卡片 5：历史成片库（扫描项目 outputs/ 目录） -->
+        <section class="bento-card">
+          <div class="card-header">
+            <div class="card-title">历史成片库（项目 outputs/）</div>
+            <button type="button" class="btn" id="btn-refresh-gallery">刷新列表</button>
+          </div>
+          <div id="gallery-list" class="gallery-list">
+            <div style="font-size:12px; color:var(--muted);">正在扫描项目 outputs/ 目录中的历史视频...</div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'agent_manim_studio_settings_v1';
+    const CUSTOM_PRESETS_KEY = 'agent_manim_custom_presets_v1';
+
+    const BUILTIN_PRESETS = [
+      { id: 'deepseek', name: 'DeepSeek', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+      { id: 'deepseek-r1', name: 'DeepSeek-R1', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-reasoner' },
+      { id: 'openai', name: 'OpenAI', base_url: 'https://api.openai.com/v1', model: 'gpt-4o' },
+      { id: 'siliconflow', name: '硅基流动', base_url: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3' },
+      { id: 'dashscope', name: '通义千问', base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+      { id: 'ollama', name: '本地 Ollama', base_url: 'http://localhost:11434/v1', model: 'qwen2.5-coder:32b' },
+      { id: 'custom', name: '自定义第三方', base_url: '', model: '' }
+    ];
+
+    let serverDefaults = null;
+    let currentRole = 'strong';
+    let currentTaskId = null;
+    let activeES = null;
+    let latestSnapshot = null;
+    let selectedSceneIdx = 0;
+    let selectedMedia = 'scene'; // 'final' | 'scene'
+    let autoSwitchedToFinalTask = null;
+
+    let settings = loadSettings();
+    let customPresets = loadCustomPresets();
+
+    function defaultSettings() {
+      return {
+        lightFollowStrong: true,
+        strong: { base_url: 'https://api.deepseek.com/v1', api_key: '', model: 'deepseek-chat' },
+        light: { base_url: 'https://api.deepseek.com/v1', api_key: '', model: 'deepseek-chat' },
+        vlm: { base_url: 'https://api.openai.com/v1', api_key: '', model: 'gpt-4o-mini' },
+        jev: { base_url: '', api_key: '', enabled: true }
+      };
+    }
+
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultSettings();
+        const parsed = JSON.parse(raw);
+        const def = defaultSettings();
+        return {
+          lightFollowStrong: parsed.lightFollowStrong !== undefined ? parsed.lightFollowStrong : def.lightFollowStrong,
+          strong: Object.assign(def.strong, parsed.strong || {}),
+          light: Object.assign(def.light, parsed.light || {}),
+          vlm: Object.assign(def.vlm, parsed.vlm || {}),
+          jev: Object.assign(def.jev, parsed.jev || {})
+        };
+      } catch {
+        return defaultSettings();
+      }
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      } catch {}
+      updateHeaderModelPill();
+    }
+
+    function loadCustomPresets() {
+      try {
+        const raw = localStorage.getItem(CUSTOM_PRESETS_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveCustomPresets() {
+      try {
+        localStorage.setItem(CUSTOM_PRESETS_KEY, JSON.stringify(customPresets));
+      } catch {}
+    }
+
+    function updateHeaderModelPill() {
+      const s = settings.strong;
+      const host = (() => {
+        try { return new URL(s.base_url).host; } catch { return '自定义端点'; }
+      })();
+      document.getElementById('active-model-text').textContent = `${s.model || '未填模型'} · ${host}`;
+    }
+
+    function renderRoleForm() {
+      const isLight = currentRole === 'light';
+      const isJev = currentRole === 'jev';
+
+      document.getElementById('light-reuse-row').classList.toggle('hidden', !isLight);
+      document.getElementById('jev-enable-row').classList.toggle('hidden', !isJev);
+
+      const followChk = document.getElementById('light-follow-strong');
+      followChk.checked = !!settings.lightFollowStrong;
+
+      const jevChk = document.getElementById('jev-enabled');
+      jevChk.checked = settings.jev.enabled !== false;
+
+      const wrap = document.getElementById('role-form-wrap');
+      const disabledForm = (isLight && settings.lightFollowStrong) || (isJev && !jevChk.checked);
+      wrap.style.opacity = disabledForm ? '0.45' : '1';
+      wrap.style.pointerEvents = disabledForm ? 'none' : 'auto';
+
+      // Jev 使用 Decisions API（只需 Base URL + API Key，无需填 Model ID 和 OpenAI 厂商预设）
+      document.getElementById('provider-chips').classList.toggle('hidden', isJev);
+      document.getElementById('field-model-name').classList.toggle('hidden', isJev);
+      document.getElementById('btn-save-preset').classList.toggle('hidden', isJev);
+      document.getElementById('key-model-grid').style.gridTemplateColumns = isJev ? '1fr' : '';
+      document.getElementById('label-baseurl').textContent = isJev
+        ? 'Jev Base URL（Decisions API 服务地址）'
+        : 'Base URL（支持任意第三方中转 / 自建地址）';
+      document.getElementById('hint-baseurl').textContent = isJev
+        ? '自动拼接 /v1/decisions/{choice,score,boolean,box}'
+        : '自动拼接 /chat/completions';
+      document.getElementById('cfg-baseurl').placeholder = isJev
+        ? 'https://api.jev.example.com 或 http://localhost:8090'
+        : 'https://api.deepseek.com/v1';
+
+      const cur = settings[currentRole] || { base_url: '', api_key: '', model: '' };
+      document.getElementById('cfg-baseurl').value = cur.base_url || '';
+      document.getElementById('cfg-apikey').value = cur.api_key || '';
+      document.getElementById('cfg-model').value = cur.model || '';
+
+      const hint = document.getElementById('server-key-hint');
+      if (serverDefaults && serverDefaults[currentRole] && serverDefaults[currentRole].has_server_key) {
+        hint.textContent = '留空将复用服务端 .env 密钥';
+      } else {
+        hint.textContent = '仅存本地浏览器';
+      }
+
+      if (!isJev) renderProviderChips();
+      updateHeaderModelPill();
+    }
+
+    function renderProviderChips() {
+      const box = document.getElementById('provider-chips');
+      const cur = settings[currentRole] || {};
+      const all = [...BUILTIN_PRESETS, ...customPresets.map(p => ({ ...p, custom: true }))];
+
+      box.innerHTML = '';
+      all.forEach(p => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isMatch = p.base_url && cur.base_url === p.base_url && (!p.model || cur.model === p.model);
+        btn.className = 'chip' + (isMatch ? ' active' : '');
+        btn.innerHTML = `<span>${escapeHTML(p.name)}</span>` + (p.custom ? `<span class="del-x" title="删除预设">×</span>` : '');
+
+        btn.addEventListener('click', (e) => {
+          if (e.target && e.target.classList.contains('del-x')) {
+            customPresets = customPresets.filter(x => x.id !== p.id);
+            saveCustomPresets();
+            renderProviderChips();
+            return;
+          }
+          if (p.id === 'custom') {
+            document.getElementById('cfg-baseurl').focus();
+            return;
+          }
+          settings[currentRole].base_url = p.base_url;
+          settings[currentRole].model = p.model;
+          saveSettings();
+          renderRoleForm();
+        });
+        box.appendChild(btn);
+      });
+    }
+
+    function showBanner(id, type, text) {
+      const el = document.getElementById(id);
+      el.className = `status-banner show ${type}`;
+      el.textContent = text;
+    }
+
+    function hideBanner(id) {
+      const el = document.getElementById(id);
+      el.className = 'status-banner';
+      el.textContent = '';
+    }
+
+    function escapeHTML(str) {
+      return String(str || '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    // 绑定角色 Tab
+    document.querySelectorAll('#role-tabs .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#role-tabs .seg-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentRole = btn.dataset.role;
+        hideBanner('test-banner');
+        renderRoleForm();
+      });
+    });
+
+    document.getElementById('light-follow-strong').addEventListener('change', (e) => {
+      settings.lightFollowStrong = e.target.checked;
+      saveSettings();
+      renderRoleForm();
+    });
+
+    document.getElementById('jev-enabled').addEventListener('change', (e) => {
+      settings.jev.enabled = e.target.checked;
+      saveSettings();
+      renderRoleForm();
+    });
+
+    ['cfg-baseurl', 'cfg-apikey', 'cfg-model'].forEach(id => {
+      document.getElementById(id).addEventListener('input', () => {
+        if (currentRole === 'jev') {
+          settings.jev.base_url = document.getElementById('cfg-baseurl').value.trim();
+          settings.jev.api_key = document.getElementById('cfg-apikey').value.trim();
+          saveSettings();
+          return;
+        }
+        settings[currentRole] = {
+          base_url: document.getElementById('cfg-baseurl').value.trim(),
+          api_key: document.getElementById('cfg-apikey').value.trim(),
+          model: document.getElementById('cfg-model').value.trim()
+        };
+        saveSettings();
+        renderProviderChips();
+      });
+    });
+
+    document.getElementById('toggle-key-eye').addEventListener('click', (e) => {
+      const inp = document.getElementById('cfg-apikey');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      e.target.textContent = show ? '隐藏' : '显示';
+    });
+
+    document.getElementById('btn-clear-keys').addEventListener('click', () => {
+      settings.strong.api_key = '';
+      settings.light.api_key = '';
+      settings.vlm.api_key = '';
+      settings.jev.api_key = '';
+      saveSettings();
+      renderRoleForm();
+      showBanner('test-banner', 'info', '已清空浏览器本地保存的全部 API Key。');
+    });
+
+    document.getElementById('btn-save-preset').addEventListener('click', () => {
+      const base_url = document.getElementById('cfg-baseurl').value.trim();
+      const model = document.getElementById('cfg-model').value.trim();
+      if (!base_url || !model) {
+        showBanner('test-banner', 'err', '请先填写 Base URL 和模型名称再保存预设。');
+        return;
+      }
+      const name = window.prompt('给这个第三方模型预设起个名字：', model.slice(0, 18));
+      if (!name || !name.trim()) return;
+      customPresets.push({
+        id: 'custom_' + Date.now(),
+        name: name.trim(),
+        base_url,
+        model
+      });
+      saveCustomPresets();
+      renderProviderChips();
+      showBanner('test-banner', 'ok', `已保存自定义预设「${name.trim()}」，以后点击胶囊即可一键切换。`);
+    });
+
+    // 测试模型连通性
+    document.getElementById('btn-test-model').addEventListener('click', async () => {
+      const btn = document.getElementById('btn-test-model');
+      const cur = settings[currentRole];
+      btn.disabled = true;
+      btn.textContent = '测通中...';
+      showBanner('test-banner', 'info', `正在通过 Go 后端向 ${cur.base_url || '(未填地址)'} 发送测试请求...`);
+
+      try {
+        const res = await fetch('/api/models/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            role: currentRole,
+            base_url: cur.base_url,
+            api_key: cur.api_key,
+            model: cur.model
+          })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          showBanner('test-banner', 'ok', `✓ 连通成功！模型=${data.model}，耗时 ${data.latency_ms}ms，回复="${data.reply || 'OK'}"`);
+        } else {
+          showBanner('test-banner', 'err', `✗ 连接失败（${data.latency_ms || 0}ms）：${data.error || '未知错误'}`);
+        }
+      } catch (err) {
+        showBanner('test-banner', 'err', `✗ 请求后端失败：${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '测试连通性';
+      }
+    });
+
+    // 快捷科普灵感主题
+    document.querySelectorAll('#topic-examples .chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('input-topic').value = btn.dataset.topic;
+      });
+    });
+
+    // 详情面板 Tabs
+    document.querySelectorAll('#detail-tabs .dtab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#detail-tabs .dtab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    // 复制代码
+    document.getElementById('btn-copy-code').addEventListener('click', async () => {
+      const text = document.getElementById('code-box').textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        const btn = document.getElementById('btn-copy-code');
+        btn.textContent = '✓ 已复制';
+        setTimeout(() => { btn.textContent = '复制代码'; }, 1400);
+      } catch {}
+    });
+
+    // 开始生成任务
+    document.getElementById('btn-generate').addEventListener('click', async () => {
+      const topic = document.getElementById('input-topic').value.trim();
+      if (!topic) {
+        showBanner('run-banner', 'err', '请先输入一个科普主题。');
+        return;
+      }
+      if (!settings.strong.base_url || !settings.strong.model) {
+        showBanner('run-banner', 'err', '请先在上方填好主模型的 Base URL 和模型名称。');
+        return;
+      }
+
+      hideBanner('run-banner');
+      setRunningUI(true);
+
+      const payload = {
+        topic,
+        max_scenes: Number(document.getElementById('opt-scenes').value || 1),
+        quality: document.getElementById('opt-quality').value || 'ql',
+        enable_layout_probe: document.getElementById('opt-probe').checked,
+        enable_repair: document.getElementById('opt-repair').checked,
+        max_repair_rounds: 3,
+        models: {
+          strong: settings.strong,
+          light: settings.lightFollowStrong ? settings.strong : settings.light,
+          vlm: settings.vlm,
+          jev: settings.jev
+        }
+      };
+
+      try {
+        const res = await fetch('/api/tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        currentTaskId = data.task_id;
+        selectedSceneIdx = 0;
+        selectedMedia = 'scene';
+        autoSwitchedToFinalTask = null;
+        connectSSE(currentTaskId);
+      } catch (err) {
+        setRunningUI(false);
+        showBanner('run-banner', 'err', '启动生成任务失败：' + err.message);
+      }
+    });
+
+    // 取消任务
+    document.getElementById('btn-cancel').addEventListener('click', async () => {
+      if (!currentTaskId) return;
+      try {
+        await fetch(`/api/tasks/${currentTaskId}/cancel`, { method: 'POST' });
+        showBanner('run-banner', 'info', '已发送取消指令，正在中止模型调用并强杀容器...');
+      } catch {}
+    });
+
+    function setRunningUI(running) {
+      document.getElementById('btn-generate').disabled = running;
+      document.getElementById('btn-cancel').classList.toggle('hidden', !running);
+      document.getElementById('status-dot').classList.toggle('busy', running);
+    }
+
+    function connectSSE(taskId) {
+      if (activeES) {
+        activeES.close();
+        activeES = null;
+      }
+      const es = new EventSource(`/api/tasks/${taskId}/events`);
+      activeES = es;
+
+      const onData = (e) => {
+        try {
+          const snap = JSON.parse(e.data);
+          renderSnapshot(snap);
+          if (snap.finished) {
+            es.close();
+            activeES = null;
+            setRunningUI(false);
+            loadGallery();
+          }
+        } catch {}
+      };
+      es.addEventListener('snapshot', onData);
+      es.addEventListener('update', onData);
+      es.onerror = () => {
+        if (latestSnapshot && latestSnapshot.finished) {
+          es.close();
+          activeES = null;
+          setRunningUI(false);
+        }
+      };
+    }
+
+    function renderSnapshot(snap) {
+      latestSnapshot = snap;
+      document.getElementById('m-status').textContent = `状态: ${snap.status}`;
+      document.getElementById('m-tokens').textContent = `${(snap.total_tokens || 0).toLocaleString()} tokens`;
+      document.getElementById('m-elapsed').textContent = `${((snap.elapsed_ms || 0) / 1000).toFixed(1)}s`;
+
+      // 更新 5 步流水线状态
+      const order = ['planner', 'coder', 'sandbox', 'layout_audit', 'done'];
+      let curIdx = order.indexOf(snap.current_stage);
+      if (snap.current_stage === 'repair') curIdx = 2;
+      if (snap.current_stage === 'merging') curIdx = 4;
+      if (snap.status === 'DONE') curIdx = 4;
+
+      document.querySelectorAll('#stepper .step').forEach((el, idx) => {
+        el.className = 'step';
+        if (snap.status === 'DONE') {
+          el.classList.add('done');
+        } else if (snap.status === 'FAILED' || snap.status === 'CANCELED') {
+          if (idx < curIdx) el.classList.add('done');
+          else if (idx === Math.max(curIdx, 0)) el.classList.add('failed');
+        } else {
+          if (idx < curIdx) el.classList.add('done');
+          else if (idx === curIdx) {
+            el.classList.add(snap.current_stage === 'repair' ? 'warn' : 'active');
+          }
+        }
+      });
+
+      if (snap.status === 'FAILED') {
+        showBanner('run-banner', 'err', snap.error || '任务执行失败，请查看下方日志。');
+      } else if (snap.status === 'CANCELED') {
+        showBanner('run-banner', 'info', '任务已取消，沙箱容器已强杀清理。');
+      } else if (snap.status === 'DONE') {
+        showBanner('run-banner', 'ok', `✓ 最终完整成片已合成！共消耗 ${snap.total_tokens} tokens，用时 ${(snap.elapsed_ms / 1000).toFixed(1)}s。`);
+      }
+
+      // 渲染实时日志
+      const logBox = document.getElementById('log-box');
+      if (snap.logs && snap.logs.length > 0) {
+        logBox.innerHTML = snap.logs.map(l => `
+          <div class="log-line ${escapeHTML(l.level)}">
+            <span class="log-time">${escapeHTML(l.time)}</span>
+            <span class="log-stage">${escapeHTML(l.stage)}</span>
+            <span class="log-msg">${escapeHTML(l.message)}</span>
+          </div>
+        `).join('');
+        logBox.scrollTop = logBox.scrollHeight;
+      }
+
+      // 一旦最终成片就绪，自动切到「最终完整成片」播放
+      if (snap.final_video_url && autoSwitchedToFinalTask !== snap.id) {
+        autoSwitchedToFinalTask = snap.id;
+        selectedMedia = 'final';
+      }
+
+      // 最终成片 + 分镜切换器
+      const scenes = snap.scenes || [];
+      const selector = document.getElementById('scene-selector');
+      if (snap.final_video_url || scenes.length > 1) {
+        selector.classList.remove('hidden');
+        if (selectedSceneIdx >= scenes.length) selectedSceneIdx = 0;
+        selector.innerHTML = '';
+
+        if (snap.final_video_url) {
+          const finalBtn = document.createElement('button');
+          finalBtn.type = 'button';
+          finalBtn.className = 'chip final-chip' + (selectedMedia === 'final' ? ' active' : '');
+          finalBtn.textContent = `★ 最终完整成片 (${scenes.length}镜合集)`;
+          finalBtn.addEventListener('click', () => {
+            selectedMedia = 'final';
+            renderSnapshot(latestSnapshot);
+          });
+          selector.appendChild(finalBtn);
+        }
+
+        scenes.forEach((sc, i) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chip' + (selectedMedia === 'scene' && i === selectedSceneIdx ? ' active' : '');
+          btn.textContent = `分镜 ${sc.scene_idx}: ${sc.title} (${sc.status})`;
+          btn.addEventListener('click', () => {
+            selectedMedia = 'scene';
+            selectedSceneIdx = i;
+            renderSnapshot(latestSnapshot);
+          });
+          selector.appendChild(btn);
+        });
+      } else {
+        selector.classList.add('hidden');
+        selectedSceneIdx = 0;
+      }
+
+      // 渲染选中分镜的 Spec、Code、Audit
+      const sc = scenes[selectedSceneIdx];
+      if (sc) {
+        const gtHTML = (sc.spec.ground_truth_steps && sc.spec.ground_truth_steps.length)
+          ? `<div><strong>真值轨迹：</strong><br>${sc.spec.ground_truth_steps.map((x, i) => `${i + 1}) ${escapeHTML(x)}`).join('<br>')}</div>`
+          : '';
+        document.getElementById('spec-box').innerHTML = `
+          <div class="spec-card">
+            <h4>分镜 ${sc.scene_idx} · ${escapeHTML(sc.spec.title || sc.title)}（目标 ${sc.spec.target_duration_sec || 10}s）</h4>
+            <div><strong>旁白：</strong>${escapeHTML(sc.spec.narration || '无')}</div>
+            <div><strong>画面规划：</strong>${escapeHTML(sc.spec.visual_plan || '无')}</div>
+            ${gtHTML}
+          </div>
+        `;
+
+        document.getElementById('code-meta').textContent = `分镜 ${sc.scene_idx} · 类名 ${sc.scene_name || 'MainScene'} · 已修复 ${sc.repair_rounds || 0} 轮`;
+        document.getElementById('code-box').textContent = sc.code || '# 等待 Coder 生成代码...';
+
+        if (sc.layout_audit) {
+          const a = sc.layout_audit;
+          const cls = a.passed ? 'ok' : 'err';
+          document.getElementById('audit-box').innerHTML = `
+            <div class="status-banner show ${cls}" style="margin-top:0; white-space:pre-wrap;">${escapeHTML(a.summary)}</div>
+          `;
+        } else {
+          document.getElementById('audit-box').textContent = '等待低清渲染完成后产出 L2 几何布局审计报告...';
+        }
+      }
+
+      // 影院视频播放区：优先展示最终完整成片，其次展示所选分镜
+      if (selectedMedia === 'final' && snap.final_video_url) {
+        setCinemaVideo(
+          snap.final_video_url,
+          snap.final_video_path || '',
+          `${snap.id}_final.mp4`,
+          `最终完整成片（共 ${scenes.length} 个分镜）`,
+          true,
+          snap.updated_at
+        );
+      } else if (sc && sc.video_url) {
+        setCinemaVideo(
+          sc.video_url,
+          sc.local_path || '',
+          `${snap.id}_scene_${sc.scene_idx}.mp4`,
+          `分镜 ${sc.scene_idx} 片段`,
+          false,
+          snap.updated_at
+        );
+      } else {
+        clearCinemaVideo(sc ? `分镜 ${sc.scene_idx} 当前状态：${sc.status}` : `任务当前状态：${snap.status}`);
+      }
+    }
+
+    function setCinemaVideo(url, localPath, downloadName, badgeText, isFinal, cacheBust) {
+      const videoEl = document.getElementById('video-player');
+      const emptyEl = document.getElementById('cinema-empty');
+      const dlBtn = document.getElementById('btn-download-mp4');
+      const pathEl = document.getElementById('video-path-label');
+      const badgeEl = document.getElementById('player-mode-badge');
+
+      const srcWithBust = `${url}?t=${encodeURIComponent(cacheBust || Date.now())}`;
+      if (videoEl.dataset.baseSrc !== url) {
+        videoEl.dataset.baseSrc = url;
+        videoEl.src = srcWithBust;
+      }
+      videoEl.classList.remove('hidden');
+      emptyEl.classList.add('hidden');
+      badgeEl.textContent = badgeText;
+      badgeEl.classList.remove('hidden');
+      dlBtn.href = url;
+      dlBtn.download = downloadName;
+      dlBtn.textContent = isFinal ? '下载最终成片 MP4' : '下载该分镜 MP4';
+      dlBtn.classList.remove('hidden');
+      pathEl.innerHTML = `已保存至项目目录：<span class="path-code">${escapeHTML(localPath || url)}</span>`;
+    }
+
+    function clearCinemaVideo(statusText) {
+      document.getElementById('video-player').classList.add('hidden');
+      document.getElementById('cinema-empty').classList.remove('hidden');
+      document.getElementById('btn-download-mp4').classList.add('hidden');
+      document.getElementById('player-mode-badge').classList.add('hidden');
+      document.getElementById('video-path-label').textContent = statusText;
+    }
+
+    // 历史成片库加载与回放 / 一键补拼
+    async function loadGallery() {
+      const box = document.getElementById('gallery-list');
+      try {
+        const res = await fetch('/api/gallery');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const items = data.items || [];
+        if (items.length === 0) {
+          box.innerHTML = '<div style="font-size:12px; color:var(--muted);">暂无历史视频，点击左侧「开始生成科普视频」即可生成。</div>';
+          return;
+        }
+
+        box.innerHTML = '';
+        items.forEach(item => {
+          const row = document.createElement('div');
+          row.className = 'gallery-item';
+
+          const info = document.createElement('div');
+          info.className = 'gallery-info';
+          info.innerHTML = `
+            <div class="gallery-title">${escapeHTML(item.title)}</div>
+            <div class="gallery-sub">${escapeHTML(item.id)} · ${item.scene_count} 个分镜 · ${escapeHTML(item.updated_at)}</div>
+          `;
+
+          const actions = document.createElement('div');
+          actions.className = 'gallery-actions';
+
+          if (item.has_final && item.final_url) {
+            const playBtn = document.createElement('button');
+            playBtn.type = 'button';
+            playBtn.className = 'btn btn-primary';
+            playBtn.style.padding = '6px 12px';
+            playBtn.style.fontSize = '12px';
+            playBtn.textContent = '播放成片';
+            playBtn.addEventListener('click', () => {
+              document.getElementById('video-player').dataset.baseSrc = '';
+              setCinemaVideo(item.final_url, item.final_path, `${item.id}_final.mp4`, `历史成片 · ${item.title}`, true, Date.now());
+              document.getElementById('cinema-box').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            });
+            actions.appendChild(playBtn);
+          } else if (item.scenes && item.scenes.length > 1) {
+            const mergeBtn = document.createElement('button');
+            mergeBtn.type = 'button';
+            mergeBtn.className = 'btn btn-primary';
+            mergeBtn.style.padding = '6px 12px';
+            mergeBtn.style.fontSize = '12px';
+            mergeBtn.textContent = `一键拼接 (${item.scenes.length}镜)`;
+            mergeBtn.addEventListener('click', async () => {
+              mergeBtn.disabled = true;
+              mergeBtn.textContent = '拼接中...';
+              try {
+                const mr = await fetch(`/api/gallery/${encodeURIComponent(item.id)}/merge`, { method: 'POST' });
+                const md = await mr.json();
+                if (!mr.ok) throw new Error(md.error || '拼接失败');
+                document.getElementById('video-player').dataset.baseSrc = '';
+                setCinemaVideo(md.final_url, md.final_path, `${item.id}_final.mp4`, `最终完整成片 · ${item.title}`, true, Date.now());
+                document.getElementById('cinema-box').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                loadGallery();
+              } catch (err) {
+                alert('拼接失败：' + err.message);
+                mergeBtn.disabled = false;
+                mergeBtn.textContent = `一键拼接 (${item.scenes.length}镜)`;
+              }
+            });
+            actions.appendChild(mergeBtn);
+          }
+
+          (item.scenes || []).forEach(sc => {
+            const sBtn = document.createElement('button');
+            sBtn.type = 'button';
+            sBtn.className = 'btn';
+            sBtn.style.padding = '5px 10px';
+            sBtn.textContent = `镜${sc.idx}`;
+            sBtn.addEventListener('click', () => {
+              document.getElementById('video-player').dataset.baseSrc = '';
+              setCinemaVideo(sc.url, sc.path, `${item.id}_scene_${sc.idx}.mp4`, `${item.title} · 分镜 ${sc.idx}`, false, Date.now());
+              document.getElementById('cinema-box').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            });
+            actions.appendChild(sBtn);
+          });
+
+          row.appendChild(info);
+          row.appendChild(actions);
+          box.appendChild(row);
+        });
+      } catch (err) {
+        box.innerHTML = `<div style="font-size:12px; color:var(--err-text);">加载历史成片库失败：${escapeHTML(err.message)}</div>`;
+      }
+    }
+
+    document.getElementById('btn-refresh-gallery').addEventListener('click', loadGallery);
+
+    // 启动初始化：拉取服务端默认配置（绝不包含明文 Key）
+    async function bootstrap() {
+      try {
+        const res = await fetch('/api/defaults');
+        if (res.ok) {
+          serverDefaults = await res.json();
+          if (serverDefaults.output_root) {
+            document.getElementById('output-dir-pill').textContent = '输出目录: ' + serverDefaults.output_root;
+          }
+          // 如果本地尚未存过配置，采用服务端默认 BaseURL/Model
+          if (!localStorage.getItem(STORAGE_KEY) && serverDefaults.strong) {
+            settings.strong.base_url = serverDefaults.strong.base_url || settings.strong.base_url;
+            settings.strong.model = serverDefaults.strong.model || settings.strong.model;
+            if (serverDefaults.light) {
+              settings.light.base_url = serverDefaults.light.base_url || settings.light.base_url;
+              settings.light.model = serverDefaults.light.model || settings.light.model;
+            }
+            if (serverDefaults.jev) {
+              settings.jev.base_url = serverDefaults.jev.base_url || '';
+              settings.jev.enabled = serverDefaults.jev.enabled !== false;
+            }
+          }
+        }
+      } catch {}
+      renderRoleForm();
+      loadGallery();
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>

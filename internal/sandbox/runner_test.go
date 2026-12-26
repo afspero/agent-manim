@@ -28,10 +28,12 @@ func TestBuildDockerRunArgs(t *testing.T) {
 		QualityLow,
 		"MainScene",
 		RenderRequest{TaskID: "task_1", SceneIdx: 2, Attempt: 1},
+		false,
 	)
 
 	joined := strings.Join(args, " ")
 	mustContain := []string{
+		"run --rm",
 		"--name agent-manim-task1-s0-a1-abcd1234",
 		"--network=none",
 		"--cpus 1.5",
@@ -40,14 +42,30 @@ func TestBuildDockerRunArgs(t *testing.T) {
 		"--pids-limit 64",
 		"--security-opt no-new-privileges",
 		"--label managed-by=agent-manim",
+		"-e XDG_CACHE_HOME=/tmp/.cache",
 		"-v /tmp/work:/manim",
 		"agent-manim-sandbox:v1",
-		"manim -ql --disable_caching --progress_bar none scene.py MainScene",
+		"manim -ql --media_dir /tmp/manim_media --disable_caching --progress_bar none scene.py",
+		"MainScene",
 	}
 	for _, want := range mustContain {
 		if !strings.Contains(joined, want) {
 			t.Errorf("docker run 参数缺少 %q\n完整参数: %s", want, joined)
 		}
+	}
+
+	probeArgs := runner.buildDockerRunArgs(
+		"agent-manim-task1-s0-a1-abcd1234",
+		"/tmp/work",
+		QualityLow,
+		"MainScene",
+		RenderRequest{TaskID: "task_1", SceneIdx: 2, Attempt: 1, EnableLayoutProbe: true},
+		true,
+	)
+	probeJoined := strings.Join(probeArgs, " ")
+	wantProbeCmd := "python3 /manim/_manim_probe.py --report /manim/layout_report.json --export-dir /manim/media/videos -- -ql --media_dir /tmp/manim_media --disable_caching --progress_bar none scene.py MainScene"
+	if !strings.Contains(probeJoined, wantProbeCmd) {
+		t.Errorf("探针模式 docker run 参数缺少 %q\n完整参数: %s", wantProbeCmd, probeJoined)
 	}
 }
 
@@ -168,6 +186,25 @@ func TestHelperProcess(t *testing.T) {
 		case "fail_traceback":
 			_, _ = os.Stderr.WriteString("Traceback (most recent call last):\n  File \"/manim/scene.py\", line 9, in construct\n    self.play(ShowCreation(Circle()))\nNameError: name 'ShowCreation' is not defined\n")
 			os.Exit(1)
+		case "probe_fail_layout":
+			// 从 -v <workDir>:/manim 中解析工作目录，模拟生成 MP4 与 layout_report.json
+			workDir := ""
+			for i, arg := range dockerArgs {
+				if arg == "-v" && i+1 < len(dockerArgs) {
+					if hostDir, _, ok := strings.Cut(dockerArgs[i+1], ":/manim"); ok {
+						workDir = hostDir
+					}
+					break
+				}
+			}
+			if workDir != "" {
+				mp4Dir := filepath.Join(workDir, "media", "videos", "scene", "480p15")
+				_ = os.MkdirAll(mp4Dir, 0o755)
+				_ = os.WriteFile(filepath.Join(mp4Dir, "MainScene.mp4"), []byte("fake-mp4"), 0o644)
+				reportJSON := `{"scene_name":"MainScene","safe_x":6.8,"safe_y":3.7,"samples":2,"non_empty_samples":2,"max_visible_objects":2,"out_of_bounds":[{"time":1.0,"type":"Text","label":"超长标题","min_x":-7.6,"max_x":7.6,"min_y":2.8,"max_y":3.4,"overflow_edges":["left","right"]}],"overlaps":[],"empty_screen":false}`
+				_ = os.WriteFile(filepath.Join(workDir, LayoutReportName), []byte(reportJSON), 0o644)
+			}
+			os.Exit(0)
 		}
 	}
 	os.Exit(0)
@@ -289,6 +326,38 @@ func TestRenderFailedExitParsesTraceback(t *testing.T) {
 	}
 	if res.ParsedError.ManimAPI != "ShowCreation" {
 		t.Errorf("期望提取 ManimAPI=ShowCreation，实际: %q", res.ParsedError.ManimAPI)
+	}
+}
+
+func TestRenderWithLayoutProbeParsesAudit(t *testing.T) {
+	var (
+		mu      sync.Mutex
+		removed []string
+	)
+	runner := newFakeDockerRunner("probe_fail_layout", &removed, &mu)
+
+	res, err := runner.Render(context.Background(), RenderRequest{
+		TaskID:            "unit-probe",
+		Code:              "from manim import *\nclass MainScene(Scene):\n    def construct(self):\n        pass",
+		Quality:           QualityLow,
+		EnableLayoutProbe: true,
+	})
+	if err != nil {
+		t.Fatalf("渲染本身应成功返回视频与审计报告，实际 err=%v", err)
+	}
+	defer func() { _ = res.Cleanup() }()
+
+	if res.LayoutAudit == nil {
+		t.Fatal("启用探针后期望填充 res.LayoutAudit，实际为 nil")
+	}
+	if res.LayoutAudit.Passed {
+		t.Fatalf("模拟越界场景 LayoutAudit.Passed 应为 false: %+v", res.LayoutAudit)
+	}
+	if res.LayoutAudit.OutOfBoundsCount != 1 {
+		t.Errorf("期望 OutOfBoundsCount=1，实际=%d", res.LayoutAudit.OutOfBoundsCount)
+	}
+	if !strings.Contains(res.LayoutAudit.Summary, "超长标题") {
+		t.Errorf("LayoutAudit.Summary 应包含越界对象名称，实际=%q", res.LayoutAudit.Summary)
 	}
 }
 
@@ -437,11 +506,12 @@ class MainScene(Scene):
         self.wait(0.2)
 `
 	res, err := runner.Render(context.Background(), RenderRequest{
-		TaskID:   "s2-valid",
-		SceneIdx: 0,
-		Attempt:  1,
-		Code:     code,
-		Quality:  QualityLow,
+		TaskID:            "s2-valid",
+		SceneIdx:          0,
+		Attempt:           1,
+		Code:              code,
+		Quality:           QualityLow,
+		EnableLayoutProbe: true,
 	})
 	if err != nil {
 		t.Fatalf("合法 Manim 脚本渲染失败: %v\n输出:\n%s", err, res.RawOutput)
@@ -455,6 +525,59 @@ class MainScene(Scene):
 	info, err := os.Stat(res.VideoPath)
 	if err != nil || info.Size() == 0 {
 		t.Fatalf("期望产出非空 MP4 文件，path=%q, err=%v", res.VideoPath, err)
+	}
+	if res.LayoutAudit == nil || !res.LayoutAudit.Passed {
+		t.Fatalf("干净画面应通过 L2 几何布局审计，实际: %+v", res.LayoutAudit)
+	}
+	assertContainerAbsent(t, res.ContainerName)
+}
+
+func TestDockerRenderLayoutProbeDetectsOOBAndOverlap(t *testing.T) {
+	cfg := config.SandboxConfig{
+		Image:     "agent-manim-sandbox:v1",
+		CPUs:      "1.5",
+		Memory:    "2g",
+		PIDsLimit: 64,
+		QLTimeout: 45 * time.Second,
+	}
+	requireDockerSandbox(t, cfg.Image)
+
+	runner := NewRunner(cfg)
+	code := `
+from manim import *
+
+class MainScene(Scene):
+    def construct(self):
+        huge = Text("这是一段故意写得特别特别长以至于直接冲出画布左右安全区的超长标题文字", font="Noto Sans CJK SC", font_size=56)
+        a = Text("重叠标签甲", font="Noto Sans CJK SC", font_size=42).move_to(ORIGIN)
+        b = MathTex(r"E = mc^2", font_size=56).move_to(ORIGIN)
+        self.play(FadeIn(huge), FadeIn(a), FadeIn(b), run_time=0.4)
+        self.wait(0.2)
+`
+	res, err := runner.Render(context.Background(), RenderRequest{
+		TaskID:            "s3-layout-bad",
+		SceneIdx:          0,
+		Attempt:           1,
+		Code:              code,
+		Quality:           QualityLow,
+		EnableLayoutProbe: true,
+	})
+	if err != nil {
+		t.Fatalf("脚本应渲染成功并交由 L2 探针拦截，实际 err=%v\n输出:\n%s", err, res.RawOutput)
+	}
+	defer func() { _ = res.Cleanup() }()
+
+	if res.LayoutAudit == nil {
+		t.Fatal("期望产出 LayoutAudit，实际为 nil")
+	}
+	if res.LayoutAudit.Passed {
+		t.Fatalf("故意出界+重叠的脚本应被 L2 几何探针拦下，实际通过: %+v", res.LayoutAudit)
+	}
+	if res.LayoutAudit.OutOfBoundsCount == 0 {
+		t.Errorf("期望检出至少 1 处画布越界，实际: %+v", res.LayoutAudit)
+	}
+	if res.LayoutAudit.OverlapCount == 0 {
+		t.Errorf("期望检出至少 1 处文本/公式重叠，实际: %+v", res.LayoutAudit)
 	}
 	assertContainerAbsent(t, res.ContainerName)
 }

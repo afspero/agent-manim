@@ -53,14 +53,15 @@ var (
 
 // RenderRequest 描述单次沙箱渲染任务的输入参数。
 type RenderRequest struct {
-	TaskID    string
-	SceneIdx  int
-	Attempt   int
-	Code      string
-	SceneName string        // 可选：留空时自动从 Code 中提取 Scene 子类名
-	Quality   Quality       // 可选：默认 QualityLow (-ql)
-	Timeout   time.Duration // 可选：<=0 时按 Quality 自动取 SandboxConfig.QLTimeout / QHTimeout
-	WorkDir   string        // 可选：留空时自动在系统临时目录创建隔离目录
+	TaskID            string
+	SceneIdx          int
+	Attempt           int
+	Code              string
+	SceneName         string        // 可选：留空时自动从 Code 中提取 Scene 子类名
+	Quality           Quality       // 可选：默认 QualityLow (-ql)
+	Timeout           time.Duration // 可选：<=0 时按 Quality 自动取 SandboxConfig.QLTimeout / QHTimeout
+	WorkDir           string        // 可选：留空时自动在系统临时目录创建隔离目录
+	EnableLayoutProbe bool          // 可选：仅在 QualityLow (-ql) 下启用 L2 几何布局探针
 }
 
 // RenderResult 描述单次沙箱渲染的结果与产物信息。
@@ -74,6 +75,7 @@ type RenderResult struct {
 	Duration      time.Duration
 	RawOutput     string
 	ParsedError   *ParsedError
+	LayoutAudit   *LayoutAuditResult
 
 	ownWorkDir bool
 }
@@ -178,8 +180,18 @@ func (r *Runner) Render(ctx context.Context, req RenderRequest) (*RenderResult, 
 		return nil, fmt.Errorf("写入 scene.py 失败: %w", err)
 	}
 
+	useProbe := req.EnableLayoutProbe && quality == QualityLow
+	if useProbe {
+		if _, err := WriteProbeScript(absWorkDir); err != nil {
+			if ownWorkDir {
+				_ = os.RemoveAll(absWorkDir)
+			}
+			return nil, err
+		}
+	}
+
 	containerName := buildContainerName(req.TaskID, req.SceneIdx, req.Attempt)
-	args := r.buildDockerRunArgs(containerName, absWorkDir, quality, sceneName, req)
+	args := r.buildDockerRunArgs(containerName, absWorkDir, quality, sceneName, req, useProbe)
 
 	result := &RenderResult{
 		WorkDir:       absWorkDir,
@@ -283,12 +295,26 @@ func (r *Runner) Render(ctx context.Context, req RenderRequest) (*RenderResult, 
 	}
 
 	result.VideoPath = videoPath
+	if useProbe {
+		report, reportErr := LoadLayoutReport(absWorkDir)
+		if reportErr != nil {
+			audit := LayoutAuditResult{
+				Passed:  false,
+				Issues:  []string{reportErr.Error()},
+				Summary: "L2 几何布局审计异常：" + reportErr.Error(),
+			}
+			result.LayoutAudit = &audit
+		} else {
+			audit := AuditLayout(report)
+			result.LayoutAudit = &audit
+		}
+	}
 	keepWorkDir = true
 	return result, nil
 }
 
 // buildDockerRunArgs 组装受限隔离容器的完整 docker run 参数列表。
-func (r *Runner) buildDockerRunArgs(containerName, absWorkDir string, quality Quality, sceneName string, req RenderRequest) []string {
+func (r *Runner) buildDockerRunArgs(containerName, absWorkDir string, quality Quality, sceneName string, req RenderRequest, useProbe bool) []string {
 	image := r.cfg.Image
 	if image == "" {
 		image = "agent-manim-sandbox:v1"
@@ -311,8 +337,9 @@ func (r *Runner) buildDockerRunArgs(containerName, absWorkDir string, quality Qu
 		taskLabel = "adhoc"
 	}
 
-	return []string{
+	args := []string{
 		"run",
+		"--rm",
 		"--name", containerName,
 		"--network=none",
 		"--cpus", cpus,
@@ -323,16 +350,38 @@ func (r *Runner) buildDockerRunArgs(containerName, absWorkDir string, quality Qu
 		"--label", ManagedLabelKey + "=" + ManagedLabelValue,
 		"--label", "task-id=" + taskLabel,
 		"--label", fmt.Sprintf("scene-idx=%d", req.SceneIdx),
+		"-e", "XDG_CACHE_HOME=/tmp/.cache",
 		"-v", absWorkDir + ":/manim",
 		"-w", "/manim",
 		image,
-		"manim",
-		"-" + string(quality),
-		"--disable_caching",
-		"--progress_bar", "none",
-		"scene.py",
-		sceneName,
 	}
+
+	// 中间产物写入容器本地 Linux 文件系统 /tmp/manim_media，避免 Windows Docker 挂载卷（VirtioFS）
+	// 在 Cairo 写 SVG 后立即被 ElementTree 读取时偶发 0 字节 ParseError，同时显著提升渲染 I/O。
+	const containerMediaDir = "/tmp/manim_media"
+	const exportVideosDir = "/manim/media/videos"
+
+	if useProbe {
+		return append(args,
+			"python3",
+			"/manim/"+ProbeScriptName,
+			"--report", "/manim/"+LayoutReportName,
+			"--export-dir", exportVideosDir,
+			"--",
+			"-"+string(quality),
+			"--media_dir", containerMediaDir,
+			"--disable_caching",
+			"--progress_bar", "none",
+			"scene.py",
+			sceneName,
+		)
+	}
+
+	shellScript := fmt.Sprintf(
+		`manim -%s --media_dir %s --disable_caching --progress_bar none scene.py "$1" && mkdir -p %s && find %s/videos -type f -name '*.mp4' ! -path '*/partial_movie_files/*' -exec cp {} %s/ \;`,
+		string(quality), containerMediaDir, exportVideosDir, containerMediaDir, exportVideosDir,
+	)
+	return append(args, "sh", "-c", shellScript, "_", sceneName)
 }
 
 // forceRemoveContainer 使用独立超时上下文同步强杀并移除指定容器（幂等，容器不存在时忽略）。
